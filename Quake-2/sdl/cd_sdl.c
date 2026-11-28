@@ -1,5 +1,5 @@
 /*
-** cd_sdl.c -- CD audio replacement for the macOS port.
+** cd_sdl.c -- CD audio replacement for the SDL port (macOS and Linux).
 **
 ** Instead of a physical CD, plays <gamedir>/music/trackNN.ogg (or NN.ogg)
 ** through SDL2_mixer.  Built without SDL2_mixer this becomes a no-op.

@@ -17,7 +17,7 @@
 
 /*
 ** Hunk allocator.  Reserve address space up front with mmap and let the
-** kernel commit pages lazily.  macOS has no mremap(), so Hunk_End simply
+** kernel commit pages lazily.  mremap() is Linux-only, so Hunk_End simply
 ** keeps the reservation; the header records the mapping size so Hunk_Free
 ** can unmap it.  The header is 32 bytes to keep the returned memory
 ** cache-line (and 16-byte) aligned on 64-bit systems.

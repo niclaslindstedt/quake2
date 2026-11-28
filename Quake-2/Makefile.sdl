@@ -1,22 +1,43 @@
-# Quake 2 (id Software GPL release) -- native macOS (arm64 / x86_64) build
+# Quake 2 (id Software GPL release) -- SDL2 build for macOS (arm64 / x86_64)
+# and Linux (x86_64 / aarch64)
 #
-#   make -f Makefile.macos            build everything
-#   make -f Makefile.macos install    copy binaries next to baseq2/ (INSTALLDIR)
-#   make -f Makefile.macos clean
+#   make -f Makefile.sdl            build everything
+#   make -f Makefile.sdl install    copy binaries next to baseq2/ (INSTALLDIR)
+#   make -f Makefile.sdl clean
 #
-# Requires Homebrew SDL2 (brew install sdl2).  SDL2_mixer is optional and is
-# used to play the music tracks (baseq2/music/trackNN.ogg) in place of CD audio.
+# Requires SDL2 (macOS: brew install sdl2; Debian/Ubuntu: apt install libsdl2-dev
+# zlib1g-dev libgl-dev).  SDL2_mixer is optional and is used to play the music
+# tracks (baseq2/music/trackNN.ogg) in place of CD audio.
 
+UNAME_S  := $(shell uname -s)
+OSNAME   := $(shell uname -s | tr A-Z a-z)
+
+ifeq ($(UNAME_S),Darwin)
 CC       ?= clang
+SHLIBEXT  = dylib
+SHLIBLDFLAGS = -dynamiclib
+GL_LIBS   = -framework OpenGL
+else
+SHLIBEXT  = so
+SHLIBLDFLAGS = -shared
+# QGL (linux/qgl_linux.c) binds the GL 1.1 entry points at link time:
+# ref_gl.so links libGL.so.1 (libglvnd / Mesa)
+GL_LIBS   = $(shell pkg-config --libs gl 2>/dev/null || echo -lGL)
+endif
+
 SDL_CONFIG ?= sdl2-config
-BUILDDIR ?= build-macos
+BUILDDIR ?= build-$(OSNAME)
 INSTALLDIR ?= ..
 
 USE_MIXER ?= $(shell pkg-config --exists SDL2_mixer && echo 1 || echo 0)
 
 SDL_CFLAGS := $(shell $(SDL_CONFIG) --cflags)
 SDL_LIBS   := $(shell $(SDL_CONFIG) --libs)
+ZLIB_CFLAGS := $(shell pkg-config --cflags zlib 2>/dev/null)
+ZLIB_LIBS   := $(shell pkg-config --libs zlib 2>/dev/null || echo -lz)
 
+# clang and gcc: -Wno-* options a compiler doesn't know are ignored unless
+# another diagnostic is emitted, so one list serves both
 WARN   = -Wall -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function \
          -Wno-missing-braces -Wno-dangling-else -Wno-parentheses -Wno-pointer-sign \
          -Wno-unused-value -Wno-switch -Wno-format-security -Wno-deprecated-declarations \
@@ -30,15 +51,23 @@ WARN   = -Wall -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-fun
          -Wno-strict-prototypes -Wno-single-bit-bitfield-constant-conversion
 ERRORS = -Werror=implicit-function-declaration -Werror=int-conversion \
          -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast \
-         -Werror=return-type -Werror=incompatible-function-pointer-types \
-         -Werror=implicit-int
+         -Werror=return-type -Werror=implicit-int
+# Function pointer type mismatches are errors with clang, which has a separate
+# warning for them.  gcc folds them into incompatible-pointer-types, which also
+# covers id's harmless char ** -> const char ** assignments (client/menu.c) and
+# is an error by default since gcc 14: keep it a warning there so id's code
+# stays unchanged (the clang build still enforces the function pointer check).
+ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
+ERRORS += -Werror=incompatible-function-pointer-types
+else
+ERRORS += -Wno-error=incompatible-pointer-types
+endif
 
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu99 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-common \
            -DC_ONLY -Dstricmp=strcasecmp -DGL_SILENCE_DEPRECATION \
            $(WARN) $(ERRORS)
 SHLIBCFLAGS  = -fPIC
-SHLIBLDFLAGS = -dynamiclib
 
 CLIENT_DIR=client
 SERVER_DIR=server
@@ -47,10 +76,10 @@ GAME_DIR=game
 REF_SOFT_DIR=ref_soft
 REF_GL_DIR=ref_gl
 LINUX_DIR=linux
-MACOS_DIR=macos
+SDL_DIR=sdl
 
-TARGETS = $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.dylib $(BUILDDIR)/ref_soft.dylib \
-          $(BUILDDIR)/game.dylib
+TARGETS = $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.$(SHLIBEXT) $(BUILDDIR)/ref_soft.$(SHLIBEXT) \
+          $(BUILDDIR)/game.$(SHLIBEXT)
 
 all: $(TARGETS)
 
@@ -73,14 +102,21 @@ QUAKE2_SRCS = \
 	$(SERVER_DIR)/sv_ccmds.c $(SERVER_DIR)/sv_ents.c $(SERVER_DIR)/sv_game.c \
 	$(SERVER_DIR)/sv_init.c $(SERVER_DIR)/sv_main.c $(SERVER_DIR)/sv_send.c \
 	$(SERVER_DIR)/sv_user.c $(SERVER_DIR)/sv_world.c \
-	$(MACOS_DIR)/vid_menu.c $(LINUX_DIR)/glob.c $(LINUX_DIR)/net_udp.c \
-	$(MACOS_DIR)/sys_macos.c $(MACOS_DIR)/q_shmacos.c $(MACOS_DIR)/vid_so.c \
-	$(MACOS_DIR)/snd_sdl.c $(MACOS_DIR)/cd_sdl.c $(MACOS_DIR)/agent.c $(MACOS_DIR)/agent_sv.c
+	$(SDL_DIR)/vid_menu.c $(LINUX_DIR)/glob.c $(LINUX_DIR)/net_udp.c \
+	$(SDL_DIR)/sys_sdl.c $(SDL_DIR)/q_shsdl.c $(SDL_DIR)/vid_so.c \
+	$(SDL_DIR)/snd_sdl.c $(SDL_DIR)/cd_sdl.c $(SDL_DIR)/agent.c $(SDL_DIR)/agent_sv.c
 
 QUAKE2_CFLAGS = $(SDL_CFLAGS)
 QUAKE2_LIBS   = $(SDL_LIBS) -ldl -lm
 ifeq ($(USE_MIXER),1)
-QUAKE2_CFLAGS += -DUSE_SDL_MIXER -I$(shell brew --prefix sdl2_mixer)/include/SDL2
+# SDL_mixer.h is included as <SDL_mixer.h> (sdl2-config's include/SDL2 style)
+QUAKE2_CFLAGS += -DUSE_SDL_MIXER
+ifeq ($(UNAME_S),Darwin)
+# Homebrew's SDL2_mixer.pc lists the include dirs of every codec; only its own is needed
+QUAKE2_CFLAGS += -I$(shell brew --prefix sdl2_mixer 2>/dev/null)/include/SDL2
+else
+QUAKE2_CFLAGS += $(shell pkg-config --cflags SDL2_mixer)
+endif
 QUAKE2_LIBS   += $(shell pkg-config --libs SDL2_mixer)
 endif
 
@@ -100,7 +136,7 @@ $(BUILDDIR)/client/%.o: %.c
 GAME_SRCS = $(wildcard $(GAME_DIR)/*.c)
 GAME_OBJS = $(patsubst %.c,$(BUILDDIR)/game/%.o,$(GAME_SRCS))
 
-$(BUILDDIR)/game.dylib: $(GAME_OBJS)
+$(BUILDDIR)/game.$(SHLIBEXT): $(GAME_OBJS)
 	$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $^ -lm
 
 $(BUILDDIR)/game/%.o: %.c
@@ -118,17 +154,17 @@ REF_SOFT_SRCS = \
 	$(REF_SOFT_DIR)/r_model.c $(REF_SOFT_DIR)/r_part.c $(REF_SOFT_DIR)/r_poly.c \
 	$(REF_SOFT_DIR)/r_polyse.c $(REF_SOFT_DIR)/r_rast.c $(REF_SOFT_DIR)/r_scan.c \
 	$(REF_SOFT_DIR)/r_sprite.c $(REF_SOFT_DIR)/r_surf.c \
-	$(GAME_DIR)/q_shared.c $(MACOS_DIR)/q_shmacos.c $(LINUX_DIR)/glob.c \
-	$(MACOS_DIR)/rw_sdl.c $(MACOS_DIR)/in_sdl.c $(MACOS_DIR)/agent_ref.c
+	$(GAME_DIR)/q_shared.c $(SDL_DIR)/q_shsdl.c $(LINUX_DIR)/glob.c \
+	$(SDL_DIR)/rw_sdl.c $(SDL_DIR)/in_sdl.c $(SDL_DIR)/agent_ref.c
 
 REF_SOFT_OBJS = $(patsubst %.c,$(BUILDDIR)/ref_soft/%.o,$(REF_SOFT_SRCS))
 
-$(BUILDDIR)/ref_soft.dylib: $(REF_SOFT_OBJS)
-	$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $^ $(SDL_LIBS) -lz -lm
+$(BUILDDIR)/ref_soft.$(SHLIBEXT): $(REF_SOFT_OBJS)
+	$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $^ $(SDL_LIBS) $(ZLIB_LIBS) -lm
 
 $(BUILDDIR)/ref_soft/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(SHLIBCFLAGS) $(SDL_CFLAGS) -DREF_SOFT -o $@ -c $<
+	$(CC) $(CFLAGS) $(SHLIBCFLAGS) $(SDL_CFLAGS) $(ZLIB_CFLAGS) -DREF_SOFT -o $@ -c $<
 
 #############################################################################
 # REF_GL
@@ -138,25 +174,26 @@ REF_GL_SRCS = \
 	$(REF_GL_DIR)/gl_draw.c $(REF_GL_DIR)/gl_image.c $(REF_GL_DIR)/gl_light.c \
 	$(REF_GL_DIR)/gl_mesh.c $(REF_GL_DIR)/gl_model.c $(REF_GL_DIR)/gl_rmain.c \
 	$(REF_GL_DIR)/gl_rmisc.c $(REF_GL_DIR)/gl_rsurf.c $(REF_GL_DIR)/gl_warp.c \
-	$(GAME_DIR)/q_shared.c $(MACOS_DIR)/q_shmacos.c $(LINUX_DIR)/glob.c \
-	$(LINUX_DIR)/qgl_linux.c $(MACOS_DIR)/gl_sdl.c $(MACOS_DIR)/in_sdl.c $(MACOS_DIR)/agent_ref.c
+	$(GAME_DIR)/q_shared.c $(SDL_DIR)/q_shsdl.c $(LINUX_DIR)/glob.c \
+	$(LINUX_DIR)/qgl_linux.c $(SDL_DIR)/gl_sdl.c $(SDL_DIR)/in_sdl.c $(SDL_DIR)/agent_ref.c
 
 REF_GL_OBJS = $(patsubst %.c,$(BUILDDIR)/ref_gl/%.o,$(REF_GL_SRCS))
 
-# macOS has no <GL/gl.h>; macos/include/GL/gl.h forwards to <OpenGL/gl.h>
-$(BUILDDIR)/ref_gl.dylib: $(REF_GL_OBJS)
-	$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $^ $(SDL_LIBS) -framework OpenGL -lz -lm
+# sdl/include/GL/gl.h forwards to <OpenGL/gl.h> on macOS and to the system
+# <GL/gl.h> on Linux; sdl/include/GL/glu.h makes GLU headers unnecessary
+$(BUILDDIR)/ref_gl.$(SHLIBEXT): $(REF_GL_OBJS)
+	$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $^ $(SDL_LIBS) $(GL_LIBS) $(ZLIB_LIBS) -lm
 
 $(BUILDDIR)/ref_gl/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(SHLIBCFLAGS) $(SDL_CFLAGS) -I$(MACOS_DIR)/include -DREF_GL -o $@ -c $<
+	$(CC) $(CFLAGS) $(SHLIBCFLAGS) $(SDL_CFLAGS) $(ZLIB_CFLAGS) -I$(SDL_DIR)/include -DREF_GL -o $@ -c $<
 
 #############################################################################
 
 install: all
-	cp $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.dylib $(BUILDDIR)/ref_soft.dylib $(INSTALLDIR)/
+	cp $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.$(SHLIBEXT) $(BUILDDIR)/ref_soft.$(SHLIBEXT) $(INSTALLDIR)/
 	mkdir -p $(INSTALLDIR)/baseq2
-	cp $(BUILDDIR)/game.dylib $(INSTALLDIR)/baseq2/
+	cp $(BUILDDIR)/game.$(SHLIBEXT) $(INSTALLDIR)/baseq2/
 
 clean:
 	rm -rf $(BUILDDIR)

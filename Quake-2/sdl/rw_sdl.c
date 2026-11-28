@@ -1,5 +1,5 @@
 /*
-** rw_sdl.c -- SWimp_* for ref_soft on macOS.
+** rw_sdl.c -- SWimp_* for ref_soft (macOS and Linux).
 **
 ** The software renderer draws 8-bit paletted pixels into vid.buffer; each
 ** frame we expand them through the palette into a streaming SDL texture
@@ -116,7 +116,7 @@ void SWimp_BeginFrame (float camera_separation)
 }
 
 /*
-** Agent debug hooks (macos/agent.c; not id code): publish this frame's
+** Agent debug hooks (sdl/agent.c; not id code): publish this frame's
 ** counters and capture the 8-bit frame through the current palette, at the
 ** renderer's own resolution (SDL scales it to the window afterwards).
 */

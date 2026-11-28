@@ -1,8 +1,8 @@
 /*
-** in_sdl.c -- SDL2 keyboard and mouse for the macOS port.
+** in_sdl.c -- SDL2 keyboard and mouse for the SDL port (macOS and Linux).
 **
 ** Linked into both ref_gl and ref_soft.  Provides the KBD_* and RW_IN_*
-** entry points that macos/vid_so.c looks up with dlsym().  The renderer
+** entry points that sdl/vid_so.c looks up with dlsym().  The renderer
 ** that owns the window publishes it in sdl_window.
 */
 

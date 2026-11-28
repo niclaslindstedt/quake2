@@ -212,7 +212,7 @@ void VID_MenuInit( void )
 
 	s_mode_list[SOFTWARE_MENU].curvalue = sw_mode->value;
 	s_mode_list[OPENGL_MENU].curvalue = gl_mode->value;
-	// custom mode -1 (macOS port, see VID_GetModeInfo) has no menu entry
+	// custom mode -1 (SDL port, see VID_GetModeInfo) has no menu entry
 	if ( s_mode_list[SOFTWARE_MENU].curvalue < 0 )
 		s_mode_list[SOFTWARE_MENU].curvalue = 0;
 	if ( s_mode_list[OPENGL_MENU].curvalue < 0 )

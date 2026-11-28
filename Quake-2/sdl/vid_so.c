@@ -12,6 +12,13 @@
 
 #include "../linux/rw_linux.h"
 
+// shared library extension of the renderers (ref_gl, ref_soft)
+#ifdef __APPLE__
+#define SHLIB_EXT ".dylib"
+#else
+#define SHLIB_EXT ".so"
+#endif
+
 void VID_MenuInit( void );
 
 // Structure containing functions exported from refresh DLL
@@ -133,7 +140,7 @@ vidmode_t vid_modes[] =
 qboolean VID_GetModeInfo( int *width, int *height, int mode )
 {
 	/*
-	** macOS port addition for scripted runs (tools/agentshot.py):
+	** SDL port addition for scripted runs (tools/agentshot.py):
 	** mode -1 (gl_mode / sw_mode) uses vid_customwidth x vid_customheight.
 	** The software renderer is limited to 1600x1200 (MAXWIDTH/MAXHEIGHT).
 	*/
@@ -193,7 +200,7 @@ void VID_FreeReflib (void)
 }
 
 /*
-** Agent timing hooks (macos/agent.c; macOS port addition, not id code):
+** Agent timing hooks (sdl/agent.c; SDL port addition, not id code):
 ** the renderer's BeginFrame/RenderFrame/EndFrame are wrapped so render and
 ** present time can be measured without touching the renderers.
 */
@@ -370,7 +377,7 @@ void VID_CheckChanges (void)
 		cl.refresh_prepped = false;
 		cls.disable_screen = true;
 
-		Com_sprintf( name, sizeof(name), "ref_%s.dylib", vid_ref->string );
+		Com_sprintf( name, sizeof(name), "ref_%s" SHLIB_EXT, vid_ref->string );
 		if ( !VID_LoadRefresh( name ) )
 		{
 			if ( strcmp (vid_ref->string, "soft") == 0 ) {

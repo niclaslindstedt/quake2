@@ -1,5 +1,5 @@
 /*
-** agent_ref.c -- renderer side of the agent debug commands (macos/agent.c).
+** agent_ref.c -- renderer side of the agent debug commands (sdl/agent.c).
 **
 ** NOT part of id's Quake 2.  Linked into ref_gl and ref_soft.  The video
 ** backends (gl_sdl.c / rw_sdl.c) call AgentRef_EndFrame() right before

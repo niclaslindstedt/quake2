@@ -1,5 +1,6 @@
-# Quake 2 (id Software GPL release) -- macOS SDL2 build, kept as a vanilla reference.
-#   make              build quake2, ref_gl.dylib, ref_soft.dylib, baseq2/game.dylib
+# Quake 2 (id Software GPL release) -- SDL2 build for macOS and Linux, kept as a vanilla reference.
+#   make              build quake2, ref_gl.$(SHLIBEXT), ref_soft.$(SHLIBEXT), baseq2/game.$(SHLIBEXT)
+#                     (.dylib on macOS, .so on Linux)
 #   make data         copy game data from your own Quake 2 install (GAMEDIR) into baseq2/
 #   make run          build (if needed) and start the game
 #   make clean        remove build output
@@ -7,9 +8,15 @@
 # Game data is copyrighted and is never part of this repository.
 
 SRC      := Quake-2
-MAKE_Q2   = $(MAKE) -s -C $(SRC) -f Makefile.macos INSTALLDIR=$(CURDIR)
+MAKE_Q2   = $(MAKE) -s -C $(SRC) -f Makefile.sdl INSTALLDIR=$(CURDIR)
 GAMEDIR  ?= $(HOME)/Games/Quake 2
 ARGS     ?=
+
+ifeq ($(shell uname -s),Darwin)
+SHLIBEXT  = dylib
+else
+SHLIBEXT  = so
+endif
 
 all:
 	$(MAKE_Q2) install
@@ -29,6 +36,6 @@ run: all
 
 clean:
 	$(MAKE_Q2) clean
-	rm -f quake2 ref_gl.dylib ref_soft.dylib baseq2/game.dylib
+	rm -f quake2 ref_gl.$(SHLIBEXT) ref_soft.$(SHLIBEXT) baseq2/game.$(SHLIBEXT)
 
 .PHONY: all data run clean

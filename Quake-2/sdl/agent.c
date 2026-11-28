@@ -1,7 +1,7 @@
 /*
 ** agent.c -- automation / debug commands for driving the game from scripts
-** (macOS port addition, NOT part of id's Quake 2).  Same interface as the
-** Quake 1 port (quake/Quake/WinQuake/macos/agent.c) and tools/agentshot.py.
+** (SDL port addition, NOT part of id's Quake 2).  Same interface as the
+** Quake 1 port (quake/Quake/WinQuake/sdl/agent.c) and tools/agentshot.py.
 **
 ** Commands
 **   setpos x y z [pitch yaw roll]   teleport the local player (needs a local server)
@@ -18,13 +18,13 @@
 **
 ** Quote multi-command text: agent_sleep 10 "give Railgun; use Railgun"
 **
-** Pieces elsewhere (all in macos/):
+** Pieces elsewhere (all in sdl/):
 **   agent_sv.c     server half of setpos/getpos (server.h and client.h can't be mixed)
 **   vid_so.c       wraps the renderer's BeginFrame/RenderFrame/EndFrame to time
 **                  render and present (Agent_Ref* below), and supports vid_hidden
 **   agent_ref.c    in the renderers: writes captures (cvar agent_capture_path)
 **                  and publishes counters (cvar agent_rstats while agent_stats 1)
-**   sys_macos.c    calls Agent_Init at startup and Agent_Frame after every frame
+**   sys_sdl.c    calls Agent_Init at startup and Agent_Frame after every frame
 **
 ** This program is free software; you can redistribute it and/or modify it
 ** under the terms of the GNU General Public License version 2 or later.
@@ -97,7 +97,14 @@ helpers
 
 static double Agent_Now (void)
 {
+#ifdef __APPLE__
 	return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
+#else
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec + ts.tv_nsec / 1e9;
+#endif
 }
 
 /* renderer wrappers (vid_so.c) */
@@ -445,7 +452,7 @@ static void Agent_Hud_f (void)
 
 /*
 =============================================================================
-frame hook (sys_macos.c, after every Qcommon_Frame)
+frame hook (sys_sdl.c, after every Qcommon_Frame)
 =============================================================================
 */
 

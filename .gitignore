@@ -18,9 +18,10 @@
 *.tga
 
 # Build output (no *.o: id's tree contains unix/next/sv_ccmds.o)
-Quake-2/build-macos/
+build-*/
 /quake2
 *.dylib
+*.so
 *.log
 
 .DS_Store

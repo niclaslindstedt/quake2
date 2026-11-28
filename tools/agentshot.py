@@ -10,6 +10,10 @@ Examples
   tools/agentshot.py --map base1 --renderer soft --width 800 --height 600 --nohud --out /tmp/x
   tools/agentshot.py --demo demo1 --out /tmp/demo1      # timedemo benchmark
 
+Headless Linux: the software renderer needs no display (SDL_VIDEODRIVER=offscreen
+is set automatically when neither DISPLAY nor WAYLAND_DISPLAY is set); run the GL
+renderer under a virtual X server, e.g. xvfb-run -a tools/agentshot.py ... (Mesa llvmpipe).
+
 Outputs <out>.png (native engine resolution), <out>.json (bench + state), <out>.log
 (engine stdout). Prints the JSON to stdout. Exit status 0 on success.
 Positions are the player origin (eye is origin + 22 z when standing). Angles are
@@ -187,8 +191,16 @@ def run(args):
         for line in stream:
             lines.append(line)
 
+    env = os.environ.copy()
+    if sys.platform.startswith("linux") and not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
+        if args.renderer == "gl":
+            sys.exit("no display for the GL renderer: run under xvfb-run -a (or use --renderer soft)")
+        env.setdefault("SDL_VIDEODRIVER", "offscreen")   # headless software renderer
+    if sys.platform.startswith("linux") and not args.sound:
+        env.setdefault("SDL_AUDIODRIVER", "dummy")       # no ALSA errors on machines without sound
+
     with open(log, "w") as logf:
-        proc = subprocess.Popen(cmdline, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(cmdline, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, errors="replace")
         t = threading.Thread(target=reader, args=(proc.stdout,), daemon=True)
         t.start()

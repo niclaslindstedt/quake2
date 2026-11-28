@@ -14,7 +14,9 @@
 #include <sys/wait.h>
 #include <sys/mman.h>
 #include <errno.h>
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #include <sys/select.h>
 
 #include <dlfcn.h>
@@ -24,6 +26,13 @@
 #include <SDL.h>
 
 #include "../linux/rw_linux.h"
+
+// shared library extension of the game module and the renderers
+#ifdef __APPLE__
+#define SHLIB_EXT ".dylib"
+#else
+#define SHLIB_EXT ".so"
+#endif
 
 cvar_t *nostdout;
 
@@ -77,7 +86,7 @@ void Sys_Quit (void)
 	_exit(0);
 }
 
-void Agent_Init (void);		// macos/agent.c (debug automation, not id code)
+void Agent_Init (void);		// sdl/agent.c (debug automation, not id code)
 void Agent_Frame (void);
 
 void Sys_Init(void)
@@ -205,7 +214,7 @@ void *Sys_GetGameAPI (void *parms)
 	char	name[MAX_OSPATH];
 	char	curpath[MAX_OSPATH];
 	char	*path;
-	const char *gamename = "game.dylib";
+	const char *gamename = "game" SHLIB_EXT;
 
 	setreuid(getuid(), getuid());
 	setegid(getgid());
@@ -282,16 +291,24 @@ char *Sys_GetClipboardData(void)
 
 /*
 ** Run from the directory holding the executable so that baseq2/ and the
-** ref_*.dylib renderers are found regardless of the shell's cwd.
+** ref_*.dylib / ref_*.so renderers are found regardless of the shell's cwd.
 */
 static void Sys_ChdirToExecutable (void)
 {
 	char path[PATH_MAX], real[PATH_MAX];
-	uint32_t size = sizeof(path);
 	char *slash;
+#ifdef __APPLE__
+	uint32_t size = sizeof(path);
 
 	if (_NSGetExecutablePath(path, &size) != 0)
 		return;
+#else
+	ssize_t len = readlink("/proc/self/exe", path, sizeof(path) - 1);
+
+	if (len <= 0)
+		return;
+	path[len] = 0;
+#endif
 	if (!realpath(path, real))
 		return;
 	slash = strrchr(real, '/');

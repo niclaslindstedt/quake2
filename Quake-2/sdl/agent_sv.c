@@ -1,5 +1,5 @@
 /*
-** agent_sv.c -- server half of the agent "setpos" command (macos/agent.c).
+** agent_sv.c -- server half of the agent "setpos" command (sdl/agent.c).
 ** NOT part of id's Quake 2; a debugging aid for scripted runs.
 */
 

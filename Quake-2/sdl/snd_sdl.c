@@ -1,5 +1,5 @@
 /*
-** snd_sdl.c -- SDL2 audio backend for the Quake 2 DMA mixer (macOS port)
+** snd_sdl.c -- SDL2 audio backend for the Quake 2 DMA mixer (SDL port, macOS and Linux)
 **
 ** The engine mixes into a circular "DMA" buffer and asks where the
 ** hardware read position is.  We emulate that with an SDL audio callback

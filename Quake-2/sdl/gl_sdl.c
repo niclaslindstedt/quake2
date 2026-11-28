@@ -1,5 +1,5 @@
 /*
-** gl_sdl.c -- GLimp_* for ref_gl on macOS, using an SDL2 window and a
+** gl_sdl.c -- GLimp_* for ref_gl (macOS and Linux), using an SDL2 window and a
 ** legacy (2.1 compatibility) OpenGL context.
 */
 
@@ -142,7 +142,7 @@ void GLimp_BeginFrame (float camera_separation)
 }
 
 /*
-** Agent debug hooks (macos/agent.c; not id code): capture the back buffer
+** Agent debug hooks (sdl/agent.c; not id code): capture the back buffer
 ** just before it is presented, and publish this frame's counters.
 */
 static void GLimp_AgentHooks (void)
