@@ -134,7 +134,7 @@ typedef struct
 	int		api_version;
 
 	// called when the library is loaded
-	qboolean	(*Init) ( void *hinstance, void *wndproc );
+	int			(*Init) ( void *hinstance, void *wndproc );	// returns -1 on failure
 
 	// called before the library is unloaded
 	void	(*Shutdown) (void);

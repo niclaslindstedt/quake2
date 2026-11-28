@@ -38,6 +38,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
+#include <ctype.h>
+#include <stdint.h>
+#include <stddef.h>
 
 #if (defined _M_IX86 || defined __i386__) && !defined C_ONLY && !defined __sun__
 #define id386	1
@@ -52,6 +55,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #endif
 
 typedef unsigned char 		byte;
+// <stdbool.h> (pulled in by some system headers) defines true/false as macros
+#undef true
+#undef false
 typedef enum {false, true}	qboolean;
 
 
@@ -273,6 +279,10 @@ void	*Hunk_Begin (int maxsize);
 void	*Hunk_Alloc (int size);
 void	Hunk_Free (void *buf);
 int		Hunk_End (void);
+
+#ifndef _WIN32
+char	*strlwr (char *s);
+#endif
 
 // directory searching
 #define SFF_ARCH    0x01

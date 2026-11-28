@@ -1,0 +1,228 @@
+# Quake 2 — vanilla reference
+
+## Purpose
+
+This directory is a **reference copy of the original Quake II (1997; GPL source release)**.
+Use it to check how the original game does things, and how it looks and behaves: engine, both
+renderers, game DLL logic (monsters, weapons, items, triggers), networking, menus, file formats.
+Its value depends on it staying vanilla:
+
+- **Do not "improve" the engine or the game code.** No gameplay or bug fixes, no renderer upgrades,
+  no new features, no modernised defaults. Answer "how does Quake 2 do X" from the code as id wrote it.
+- The only acceptable changes are those needed to compile and run on modern macOS:
+  platform layer, 64-bit correctness, compiler fixes. Keep them minimal and comment them.
+  Add any new deviation to the list below.
+- When you cite behavior, cite file and function (e.g. `Quake-2/game/p_weapon.c:Weapon_Generic`).
+
+## Layout
+
+```
+quake2/
+  Makefile           make / make data / make run / make clean  (wraps Quake-2/Makefile.macos, installs binaries here)
+  run.sh             starts ./quake2 (builds first if missing); extra args are passed through
+  tools/agentshot.py automation: place player, screenshot, fps/render stats (see Agent tooling)
+  quake2             built engine executable
+  ref_gl.dylib       OpenGL renderer (dlopen'd, like ref_gl.so on Linux)
+  ref_soft.dylib     software renderer
+  baseq2/            game data: local only, git-ignored, NEVER commit or publish
+    pak0-3.pak       registered Quake 2 data (demos/demo1.dm2, demo2.dm2 are in pak0)
+    game.dylib       built game module (from Quake-2/game/)
+    music/trackNN.ogg  soundtrack (stands in for CD audio)
+    players/, video/   player models/skins, cinematics (.cin)
+    agent/           scratch cfgs written by tools/agentshot.py
+  Quake-2/           source of https://github.com/id-Software/Quake-2 (commit 372afde) + macOS port
+    macos/           new macOS/SDL2 platform layer and agent commands (all new code lives here)
+    Makefile.macos   build file for this port; objects in Quake-2/build-macos/
+    client/ server/ qcommon/ game/ ref_gl/ ref_soft/   engine, game and renderers
+    baseq2/          id's sample config.cfg (part of the GPL source tree, not game data)
+    ctf/             Threewave CTF game source: reference only, NOT built
+    linux/ win32/ irix/ solaris/ rhapsody/ unix/   original platform layers (reference; linux/net_udp.c,
+                     linux/glob.c and linux/qgl_linux.c are used)
+```
+
+## Game data (never committed)
+
+The repository contains **source code only**. Paks, music, videos, player models, the built
+binaries and everything the game writes (config.cfg, saves, screenshots) are git-ignored
+(`.gitignore` ignores the whole top-level `baseq2/`). Never add them, not even with
+`git add -f`. Check `git status` before committing. To set up a checkout from your own install:
+
+```
+make data                          # GAMEDIR defaults to ~/Games/Quake 2
+make data GAMEDIR="/path/to/Quake 2"
+```
+
+This copies `baseq2/pak*.pak`, `music/`, `players/` and `video/`. On this machine the original
+install is `~/Games/Quake 2`: a Windows install with the xatrix, rogue, ctf, zaero, smd and jugfull
+mods. Only `baseq2` is used here; its custom `maps/*.bsp` are not copied.
+
+## Build and run
+
+Needs Homebrew `sdl2` (and `sdl2_mixer` for music; it is detected with pkg-config).
+
+```
+make                                   # build quake2, ref_gl.dylib, ref_soft.dylib, baseq2/game.dylib
+make run                               # build if needed, then play (fails if baseq2/pak0.pak is missing)
+make run ARGS="+map base1"             # pass engine args
+./run.sh +set vid_ref soft             # software renderer (default is gl)
+./run.sh +set timedemo 1 +demomap demo1.dm2   # prints "N frames, S seconds: F fps"
+```
+
+- Default mode is 640x480 windowed (`gl_mode 3` / `sw_mode`, video menu). The software renderer
+  is limited to 1600x1200 (`MAXWIDTH`/`MAXHEIGHT` in `ref_soft/r_local.h`).
+- Cmd/Alt+Enter toggles fullscreen; Cmd+Q quits; `` ` `` opens the console.
+- `baseq2/config.cfg` is written on quit. Delete it to get the defaults back. `agent_quit` does not write it.
+- The OpenGL renderer looks dark. That is original behavior on non-Windows platforms (no hardware
+  gamma); raise `intensity` / `gl_modulate` if needed.
+
+## Agent tooling
+
+Use this to look at how the original game renders a place, or to measure it.
+`screencapture` does not work from the agent sandbox, so always use these tools.
+The interface is the same as in the Quake 1 reference (`../quake`).
+
+### tools/agentshot.py (start here)
+
+```
+tools/agentshot.py --map base1 --out /tmp/q2/base1
+tools/agentshot.py --map base1 --pos 128 -320 24 --angles 0 135 0 --weapon railgun \
+    --pause --bench 120 --out /tmp/q2/shot
+tools/agentshot.py --map base1 --pos 40 -230 24 --angles 10 135 0 --renderer soft --width 800 \
+    --nohud --cmd "cl_gun 0" --out /tmp/q2/x
+tools/agentshot.py --demo demo1 --out /tmp/q2/demo1        # timedemo fps + a mid-demo screenshot
+```
+
+The script runs a hidden window (`--show` to see it) with sound off (`--sound` turns it on).
+It waits until the map is loaded and the console has retracted, then:
+
+1. enables god and notarget (`--no-god`, `--no-notarget` to skip)
+2. gives the weapon and ammo (`give <item>`, `give ammo`), then selects it (`use <item>`)
+3. runs `setpos`, then any `--cmd` lines
+4. waits `--settle` frames (default 90: a weapon switch takes about 0.8 s, the server runs at 10 Hz)
+5. runs `setpos` again and, with `--pause`, pauses the world 2 frames later (hides the pause plaque)
+6. measures `--bench` frames (default 60), captures the screenshot, and quits
+
+Outputs: `<out>.png` (native engine resolution: the GL back buffer, or the software renderer's
+8-bit frame through the palette), `<out>.json` and `<out>.log` (engine stdout). The JSON is also
+printed to stdout. Exit code 0 means success. A run takes about 3 s.
+
+- Weapons: `blaster shotgun supershotgun machinegun chaingun grenadelauncher rocketlauncher
+  hyperblaster railgun bfg grenades`, or the bind keys `1`–`9`, `0` (BFG), or
+  `bl sg ssg mg cg gl rl hb rg`, or the item name (`"Rocket Launcher"`).
+- Other options: `--renderer gl|soft` (default gl), `--width/--height` (default 640x480, any size
+  via a custom mode), `--skill 0-3`, `--fov`, `--nohud`, `--timeout`.
+- `--pos` is the player **origin**; the eye is origin + 22 z when standing (`state.eye` in the JSON).
+- `--angles` is pitch yaw roll in degrees: pitch > 0 looks **down**, yaw 0 = +X, 90 = +Y.
+  Angles go through the protocol as 16-bit shorts (`ANGLE2SHORT`, 360/65536 degrees), so they come
+  back almost exact (-14.996 for -15). Pitch is clamped to ±89 by `qcommon/pmove.c:PM_ClampAngles`.
+- `--fov` above 90 hides the gun model: that is vanilla (`client/cl_ents.c:CL_AddViewWeapon`).
+- Find coordinates with `getpos` in the console, or read `state.setpos` from a previous run's
+  JSON: it is a ready-to-paste `setpos` line. The default spawn of base1 is `128 -320 24`, yaw 135.
+  A point outside the map shows up as `view_contents` 1 (solid) and `view_cluster` -1.
+
+JSON fields:
+- `bench.fps`: real frame rate. It is **capped at 90** by `cl_maxfps` (`client/cl_main.c:CL_Frame`),
+  which is vanilla. The tool turns vsync off (`gl_swapinterval 0`) so it is not capped by the display.
+- `bench.fps_uncapped`: 1000 / (render_ms + present_ms).
+- `bench.frame_ms`, `bench.render_ms` and `bench.present_ms`: avg/min/max. `render_ms` runs from the
+  renderer's `BeginFrame` to `EndFrame` (3D view + 2D). With GL that is CPU time to issue the
+  commands; the GPU finishes inside `present_ms` (`SDL_GL_SwapWindow`). With soft, `present_ms` is
+  palette conversion + SDL.
+- `bench.per_frame_avg` / `per_frame_max`: entities, dlights and particles in the refdef, plus the
+  renderer's counters. GL: `brush_polys`, `alias_polys`, `visible_textures`, `visible_lightmaps`
+  (what `r_speeds 1` prints). Soft: `polys`, `drawn_polys`, `whole_polys`, `faceclip`, `alias_models`,
+  `edges`, `surfaces`, `surfcache_builds` (`c_surf`), `out_of_surfaces`, `out_of_edges`.
+- `state`: map, levelname, origin, eye, angles, `setpos`, weapon (and weapon_model), health, armor,
+  ammo (current weapon only; Quake 2 sends no per-type ammo stats), frags, skill, time, paused,
+  view leaf/cluster/area/contents, resolution, refdef rect, fov, viewsize, hud, renderer.
+- Demo mode writes `{"timedemo": {demo, frames, seconds, fps}, "screenshot", "log"}`.
+
+### Console commands (macos/agent.c; not in vanilla Quake 2)
+
+| Command | Effect |
+|---|---|
+| `setpos x y z [pitch yaw roll]` | Teleport the local player (needs a local server). Sets the entity origin and `ps.pmove` origin, zeroes `ps.pmove.velocity` and `delta_angles`, sets `PMF_TIME_TELEPORT` like a teleporter, and points the client view. The game's private `ent->velocity` is not reset. |
+| `getpos` | Print the current position as a `setpos ...` line. |
+| `agent_when_ready <cmds>` | Run `<cmds>` once the client is active, the level is drawn, the console has retracted, and `agent_settle` (default 10) frames have passed. |
+| `agent_sleep <frames> <cmds>` | Run `<cmds>` after N presented frames. Quote multiple commands: `agent_sleep 10 "give Railgun; use Railgun"`. |
+| `agent_capture <file.png>` | Write the next finished frame as a PNG at native resolution (`.bmp` also works). |
+| `agent_bench <frames> <file.json>` | Measure the next N frames and write bench + state JSON (also prints a summary line). |
+| `agent_info [file.json]` | Write the state JSON (or print to stdout) and print a `setpos` line. |
+| `agent_quit` | Exit immediately: no `config.cfg` write. |
+| `agent_hud 0\|1` | Hide/restore the status bar by clearing the client's copy of `CS_STATUSBAR` (vanilla Quake 2 has no `viewsize` above 100). |
+| `+set vid_hidden 1` | Create the window hidden; rendering and capture still work. |
+| `gl_mode -1` / `sw_mode -1` | Custom mode: `vid_customwidth` x `vid_customheight`. |
+
+Vanilla commands that are useful here: `god`, `notarget`, `noclip`, `give <item>|all|ammo|health`,
+`use <item>`, `map`, `skill`, `pause` (`scr_showpause 0` hides the plaque), `fov`, `cl_gun 0`,
+`crosshair`, `r_speeds 1`, `timedemo 1` + `demomap demo1.dm2`, `screenshot` (writes
+`baseq2/scrnshot/quakeNN.tga`/`.pcx`).
+
+You can also drive the engine by hand:
+`./quake2 +set vid_hidden 1 +set s_initsound 0 +map base1 +agent_when_ready exec agent/x.cfg`.
+Write the cfg into `baseq2/agent/`, and end it with `agent_quit`. Command-line text and cfg files
+have no length problem, but a single token (e.g. an alias body in quotes) is cut at 128 characters
+(`MAX_TOKEN_CHARS`), so chain cfg files instead of long aliases. Always make sure no `quake2`
+process is left running (`pkill -x quake2`).
+
+## Deviations from upstream id source
+
+To see the exact edits, diff against upstream id-Software/Quake-2 commit 372afde (`git log` here
+starts with the pristine upstream import).
+
+Platform layer (new files in `Quake-2/macos/`, replacing the `linux/` equivalents):
+- `sys_macos.c` (main, timing, game module loading `game.dylib`), `q_shmacos.c` (hunk memory).
+- `vid_so.c` (renderer loading `ref_*.dylib`, mode handling) and `vid_menu.c`.
+- `in_sdl.c` (keyboard/mouse; mouse captured while playing, free in menus/console when windowed).
+- `gl_sdl.c` (GLimp_*: SDL OpenGL 2.1 compatibility context; QGL loaded from OpenGL.framework).
+- `rw_sdl.c` (SWimp_*: 8-bit buffer + palette for the software renderer, presented through SDL's
+  OpenGL render driver with vsync off, like the original's immediate `XPutImage`), `sdl_ref.h`.
+- `snd_sdl.c` (SNDDMA_* over SDL audio), `cd_sdl.c` (`CDAudio_*` plays `baseq2/music/trackNN.ogg` via SDL_mixer).
+- `macos/include/GL`: GL headers.
+- No x86 assembly (`-DC_ONLY`). The C fallbacks are id's own.
+
+Agent tooling (debug aids, not original; none of it changes game or renderer behavior):
+- `agent.c` (commands above), `agent_sv.c` (server side of `setpos`/`getpos`), `agent_ref.c`
+  (linked into both renderers: PNG/BMP capture, renderer counters via the `agent_rstats` cvar while
+  `agent_stats` is 1).
+- `sys_macos.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`.
+- `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds
+  custom mode -1 (`vid_customwidth`/`vid_customheight`); `vid_menu.c` maps it to a valid menu entry.
+- `gl_sdl.c`/`rw_sdl.c`: capture and counters at `EndFrame`, `vid_hidden`.
+- No id file was changed for the tooling.
+
+Engine/game edits:
+- 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
+  (`server/sv_world.c`) use `offsetof`; pointer compares in `client/cl_scrn.c`; aligned casts in
+  `ref_soft/r_edge.c`; surface cache blocks pointer-aligned (`ref_soft/r_surf.c`).
+- `server/sv_ents.c`: fat PVS merge uses `int` instead of `long` (8-byte `long` overran the buffer).
+- `ref_soft/r_poly.c`: `sizeof(pv)` → `sizeof(*pv)` (vertex stepping was wrong with 8-byte pointers).
+  **Behavioral deviation:** `R_PolygonScanLeftEdge` now clamps vertices to the view rectangle,
+  like the right edge does, and `R_PolygonDrawSpans` returns on an empty span list, to avoid a span
+  overflow crash on ARM. Translucent/poly rendering at screen edges may differ marginally from the original.
+- `client/snd_dma.c`: **default `s_khz` is 22 (original: 11).** For original-sounding mixing use `+set s_khz 11`.
+- `ref_gl/gl_rmain.c`: `gl_config.allow_cds = true` so `vid_fullscreen 1` works at startup
+  (an original bug on non-Windows).
+- `client/ref.h`, `ref_soft/r_main.c`, `r_local.h`: renderer `Init` returns `int` (-1 on failure).
+- Compiler fixes: missing return values (`client/menu.c`, `ref_gl/gl_image.c`, `ref_gl/gl_rmain.c`,
+  `linux/net_udp.c`), missing prototypes and includes (`game/q_shared.h`, `game/m_boss31.c`,
+  `linux/net_udp.c`), armor index statics made global (`game/g_items.c`), `qcommon/qcommon.h`
+  BUILDSTRING/CPUSTRING for macOS.
+
+## Where things are
+
+| Area | Files |
+|---|---|
+| Main loop, cvars, commands, filesystem (pak) | `qcommon/common.c`, `cvar.c`, `cmd.c`, `files.c` |
+| Network protocol / delta compression | `qcommon/net_chan.c`, `qcommon/qcommon.h`, `client/cl_ents.c`, `server/sv_ents.c` |
+| Player movement (shared client/server) | `qcommon/pmove.c` |
+| Collision / BSP | `qcommon/cmodel.c`, `server/sv_world.c`, `qcommon/qfiles.h` (file formats) |
+| Server | `server/sv_main.c`, `sv_game.c` (game import/export), `sv_init.c`, `sv_send.c`, `sv_user.c` |
+| Client / prediction / effects | `client/cl_main.c`, `cl_parse.c`, `cl_pred.c`, `cl_view.c`, `cl_fx.c`, `cl_tent.c`, `cl_newfx.c` |
+| HUD / menus / console | `client/cl_scrn.c` (status bar layout: `SCR_ExecuteLayoutString`), `cl_inv.c`, `menu.c`, `console.c`, `keys.c` |
+| Cinematics | `client/cl_cin.c` |
+| Sound | `client/snd_dma.c`, `snd_mix.c`, `snd_mem.c` |
+| Game logic (game.dylib) | `game/g_*.c` (entities, items, combat, triggers, AI in `g_ai.c`), `p_*.c` (player: weapons, view, HUD stats), `m_*.c` (monsters, one per type) |
+| Shared types / API | `game/q_shared.h`, `game/game.h`, `client/ref.h` (renderer API) |
+| OpenGL renderer | `ref_gl/gl_rmain.c`, `gl_rsurf.c` (lightmaps), `gl_mesh.c`, `gl_image.c`, `gl_model.c`, `gl_warp.c` (sky, water) |
+| Software renderer | `ref_soft/r_main.c`, `r_bsp.c`, `r_edge.c`, `r_surf.c`, `r_alias.c`, `r_poly.c`, `r_scan.c` |

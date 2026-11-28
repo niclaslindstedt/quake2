@@ -1137,6 +1137,10 @@ int R_Init( void *hinstance, void *hWnd )
 	// set our "safe" modes
 	gl_state.prev_mode = 3;
 
+	// the renderer isn't known until a context exists; don't refuse a
+	// fullscreen vid_fullscreen setting on the very first mode set
+	gl_config.allow_cds = true;
+
 	// create the window and set up the context
 	if ( !R_SetMode () )
 	{
@@ -1338,6 +1342,8 @@ int R_Init( void *hinstance, void *hWnd )
 	err = qglGetError();
 	if ( err != GL_NO_ERROR )
 		ri.Con_Printf (PRINT_ALL, "glGetError() = 0x%x\n", err);
+
+	return true;
 }
 
 /*

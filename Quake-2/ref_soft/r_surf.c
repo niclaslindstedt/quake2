@@ -450,8 +450,9 @@ surfcache_t     *D_SCAlloc (int width, int size)
 	if ((size <= 0) || (size > 0x10000))
 		ri.Sys_Error (ERR_FATAL,"D_SCAlloc: bad cache size %d\n", size);
 	
-	size = (int)&((surfcache_t *)0)->data[size];
-	size = (size + 3) & ~3;
+	// header + pixels, rounded so the next block's pointers stay aligned
+	size = (int)(offsetof(surfcache_t, data) + size);
+	size = (size + (int)sizeof(void *) - 1) & ~((int)sizeof(void *) - 1);
 	if (size > sc_size)
 		ri.Sys_Error (ERR_FATAL,"D_SCAlloc: %i > cache size of %i",size, sc_size);
 

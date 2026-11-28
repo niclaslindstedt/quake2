@@ -1,0 +1,26 @@
+# Game data: copyrighted id Software assets. NEVER commit any of it.
+# Use `make data` to copy it from your own Quake 2 install.
+# (Quake-2/baseq2/ is id's GPL source tree and IS tracked; only the top-level one is data.)
+/baseq2/
+/xatrix/
+/rogue/
+/ctf/
+*.pak
+*.pk3
+*.ogg
+*.cin
+*.pcx
+*.wal
+*.md2
+*.sp2
+*.bsp
+*.dm2
+*.tga
+
+# Build output (no *.o: id's tree contains unix/next/sv_ccmds.o)
+Quake-2/build-macos/
+/quake2
+*.dylib
+*.log
+
+.DS_Store

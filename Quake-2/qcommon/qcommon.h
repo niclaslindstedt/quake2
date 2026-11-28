@@ -53,6 +53,18 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define CPUSTRING "Unknown"
 #endif
 
+#elif defined __APPLE__
+
+#define BUILDSTRING "macOS"
+
+#ifdef __aarch64__
+#define CPUSTRING "arm64"
+#elif defined __x86_64__
+#define CPUSTRING "x86_64"
+#else
+#define CPUSTRING "Unknown"
+#endif
+
 #elif defined __sun__
 
 #define BUILDSTRING "Solaris"

@@ -590,6 +590,10 @@ void R_PolygonDrawSpans(espan_t *pspan, qboolean iswater )
 	float		sdivz, tdivz, zi, z, du, dv, spancountminus1;
 	float		sdivzspanletstepu, tdivzspanletstepu, zispanletstepu;
 
+	// clamping to the view can leave no scanlines at all
+	if (pspan->count == DS_SPAN_LIST_END)
+		return;
+
 	s_spanletvars.pbase = cacheblock;
 
 	if ( iswater )
@@ -752,7 +756,7 @@ void R_PolygonScanLeftEdge (void)
 	int			i, v, itop, ibottom, lmaxindex;
 	emitpoint_t	*pvert, *pnext;
 	espan_t		*pspan;
-	float		du, dv, vtop, vbottom, slope;
+	float		du, dv, vtop, vbottom, slope, uvert, unext, vvert, vnext;
 	fixed16_t	u, u_step;
 
 	pspan = s_polygon_spans;
@@ -764,24 +768,55 @@ void R_PolygonScanLeftEdge (void)
 	if (lmaxindex == 0)
 		lmaxindex = r_polydesc.nump;
 
-	vtop = ceil (r_polydesc.pverts[i].v);
+	/*
+	** Clamp to the view rectangle exactly like R_PolygonScanRightEdge does,
+	** so both edges produce the same set of scanlines and we can never run
+	** off the end of the span array (vertices that land a hair outside the
+	** view after clipping otherwise overflow it, and float->int conversion
+	** of out-of-range values differs between x86 and ARM).
+	*/
+	vvert = r_polydesc.pverts[i].v;
+	if (vvert < r_refdef.fvrecty_adj)
+		vvert = r_refdef.fvrecty_adj;
+	if (vvert > r_refdef.fvrectbottom_adj)
+		vvert = r_refdef.fvrectbottom_adj;
+
+	vtop = ceil (vvert);
 
 	do
 	{
 		pvert = &r_polydesc.pverts[i];
 		pnext = pvert - 1;
 
-		vbottom = ceil (pnext->v);
+		vnext = pnext->v;
+		if (vnext < r_refdef.fvrecty_adj)
+			vnext = r_refdef.fvrecty_adj;
+		if (vnext > r_refdef.fvrectbottom_adj)
+			vnext = r_refdef.fvrectbottom_adj;
+
+		vbottom = ceil (vnext);
 
 		if (vtop < vbottom)
 		{
-			du = pnext->u - pvert->u;
-			dv = pnext->v - pvert->v;
+			uvert = pvert->u;
+			if (uvert < r_refdef.fvrectx_adj)
+				uvert = r_refdef.fvrectx_adj;
+			if (uvert > r_refdef.fvrectright_adj)
+				uvert = r_refdef.fvrectright_adj;
+
+			unext = pnext->u;
+			if (unext < r_refdef.fvrectx_adj)
+				unext = r_refdef.fvrectx_adj;
+			if (unext > r_refdef.fvrectright_adj)
+				unext = r_refdef.fvrectright_adj;
+
+			du = unext - uvert;
+			dv = vnext - vvert;
 
 			slope = du / dv;
 			u_step = (int)(slope * 0x10000);
 		// adjust u to ceil the integer portion
-			u = (int)((pvert->u + (slope * (vtop - pvert->v))) * 0x10000) +
+			u = (int)((uvert + (slope * (vtop - vvert))) * 0x10000) +
 					(0x10000 - 1);
 			itop = (int)vtop;
 			ibottom = (int)vbottom;
@@ -796,6 +831,7 @@ void R_PolygonScanLeftEdge (void)
 		}
 
 		vtop = vbottom;
+		vvert = vnext;
 
 		i--;
 		if (i == 0)
@@ -988,7 +1024,7 @@ void R_ClipAndDrawPoly( float alpha, qboolean isturbulent, qboolean textured )
 		scale = yscale * pout->zi;
 		pout->v = (ycenter - scale * transformed[1]);
 
-		pv += sizeof (vec5_t) / sizeof (pv);
+		pv += sizeof (vec5_t) / sizeof (*pv);	// was sizeof(pv): wrong with 8-byte pointers
 	}
 
 // draw it
