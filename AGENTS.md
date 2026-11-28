@@ -9,7 +9,7 @@ Its value depends on it staying vanilla:
 
 - **Do not "improve" the engine or the game code.** No gameplay or bug fixes, no renderer upgrades,
   no new features, no modernised defaults. Answer "how does Quake 2 do X" from the code as id wrote it.
-- The only acceptable changes are those needed to compile and run on modern macOS:
+- The only acceptable changes are those needed to compile and run on modern macOS and Linux:
   platform layer, 64-bit correctness, compiler fixes. Keep them minimal and comment them.
   Add any new deviation to the list below.
 - When you cite behavior, cite file and function (e.g. `Quake-2/game/p_weapon.c:Weapon_Generic`).
@@ -18,26 +18,28 @@ Its value depends on it staying vanilla:
 
 ```
 quake2/
-  Makefile           make / make data / make run / make clean  (wraps Quake-2/Makefile.macos, installs binaries here)
+  Makefile           make / make data / make run / make clean  (wraps Quake-2/Makefile.sdl, installs binaries here)
   run.sh             starts ./quake2 (builds first if missing); extra args are passed through
   tools/agentshot.py automation: place player, screenshot, fps/render stats (see Agent tooling)
+  .github/workflows/build.yml  CI: compile on Linux (gcc, clang, x86_64 + aarch64) and macOS; no game data
   quake2             built engine executable
-  ref_gl.dylib       OpenGL renderer (dlopen'd, like ref_gl.so on Linux)
-  ref_soft.dylib     software renderer
+  ref_gl.dylib       OpenGL renderer (dlopen'd; ref_gl.so on Linux)
+  ref_soft.dylib     software renderer (ref_soft.so on Linux)
   baseq2/            game data: local only, git-ignored, NEVER commit or publish
     pak0-3.pak       registered Quake 2 data (demos/demo1.dm2, demo2.dm2 are in pak0)
-    game.dylib       built game module (from Quake-2/game/)
+    game.dylib       built game module (from Quake-2/game/; game.so on Linux)
     music/trackNN.ogg  soundtrack (stands in for CD audio)
     players/, video/   player models/skins, cinematics (.cin)
     agent/           scratch cfgs written by tools/agentshot.py
-  Quake-2/           source of https://github.com/id-Software/Quake-2 (commit 372afde) + macOS port
-    macos/           new macOS/SDL2 platform layer and agent commands (all new code lives here)
-    Makefile.macos   build file for this port; objects in Quake-2/build-macos/
+  Quake-2/           source of https://github.com/id-Software/Quake-2 (commit 372afde) + SDL2 port
+    sdl/             new SDL2 platform layer (macOS and Linux) and agent commands (all new code lives here)
+    Makefile.sdl     build file for this port (detects Darwin/Linux); objects in Quake-2/build-darwin/
+                     or Quake-2/build-linux/
     client/ server/ qcommon/ game/ ref_gl/ ref_soft/   engine, game and renderers
     baseq2/          id's sample config.cfg (part of the GPL source tree, not game data)
     ctf/             Threewave CTF game source: reference only, NOT built
-    linux/ win32/ irix/ solaris/ rhapsody/ unix/   original platform layers (reference; linux/net_udp.c,
-                     linux/glob.c and linux/qgl_linux.c are used)
+    linux/ win32/ irix/ solaris/ rhapsody/ unix/   id's original platform layers (reference, unchanged
+                     except as listed below; linux/net_udp.c, linux/glob.c and linux/qgl_linux.c are used)
 ```
 
 ## Game data (never committed)
@@ -56,12 +58,33 @@ This copies `baseq2/pak*.pak`, `music/`, `players/` and `video/`. On this machin
 install is `~/Games/Quake 2`: a Windows install with the xatrix, rogue, ctf, zaero, smd and jugfull
 mods. Only `baseq2` is used here; its custom `maps/*.bsp` are not copied.
 
+Without the full game (e.g. in the cloud or CI), use the freely redistributable **Quake 2 demo**
+(`q2-314-demo-x86.exe`, a self-extracting zip; mirrors: archive.org,
+`ftp.gwdg.de/pub/misc/ftp.idsoftware.com/idstuff/quake2/`). Its `Install/Data/baseq2/pak0.pak`
+goes into `baseq2/` (git-ignored like all data); never commit it either:
+
+```
+unzip -j q2-314-demo-x86.exe 'Install/Data/baseq2/pak0.pak' -d baseq2/
+```
+
+The demo pak has the maps `demo1`, `demo2`, `demo3` (no `base1`) and the demo `q2demo1.dm2`
+(`tools/agentshot.py --map demo1 ...`, `--demo q2demo1`).
+
 ## Build and run
 
-Needs Homebrew `sdl2` (and `sdl2_mixer` for music; it is detected with pkg-config).
+macOS: Homebrew `sdl2` (and `sdl2_mixer` for music; it is detected with pkg-config).
+Linux (Debian/Ubuntu; x86_64 and aarch64, gcc or clang):
+
+```
+sudo apt install build-essential libsdl2-dev libsdl2-mixer-dev zlib1g-dev libgl-dev
+```
+
+Flags come from `sdl2-config` and `pkg-config` (SDL2_mixer is optional, zlib). Shared libraries
+are `.dylib` on macOS and `.so` on Linux; below, `.dylib` stands for either.
 
 ```
 make                                   # build quake2, ref_gl.dylib, ref_soft.dylib, baseq2/game.dylib
+make CC=gcc                            # pick the compiler (Linux: gcc or clang)
 make run                               # build if needed, then play (fails if baseq2/pak0.pak is missing)
 make run ARGS="+map base1"             # pass engine args
 ./run.sh +set vid_ref soft             # software renderer (default is gl)
@@ -70,7 +93,7 @@ make run ARGS="+map base1"             # pass engine args
 
 - Default mode is 640x480 windowed (`gl_mode 3` / `sw_mode`, video menu). The software renderer
   is limited to 1600x1200 (`MAXWIDTH`/`MAXHEIGHT` in `ref_soft/r_local.h`).
-- Cmd/Alt+Enter toggles fullscreen; Cmd+Q quits; `` ` `` opens the console.
+- Cmd/Alt+Enter toggles fullscreen; Cmd+Q quits (macOS); `` ` `` opens the console.
 - `baseq2/config.cfg` is written on quit. Delete it to get the defaults back. `agent_quit` does not write it.
 - The OpenGL renderer looks dark. That is original behavior on non-Windows platforms (no hardware
   gamma); raise `intensity` / `gl_modulate` if needed.
@@ -79,6 +102,12 @@ make run ARGS="+map base1"             # pass engine args
 
 Use this to look at how the original game renders a place, or to measure it.
 `screencapture` does not work from the agent sandbox, so always use these tools.
+
+Headless Linux (no X/Wayland display): the software renderer runs without a display
+(`agentshot.py` sets `SDL_VIDEODRIVER=offscreen` when neither `DISPLAY` nor `WAYLAND_DISPLAY`
+is set; `SDL_VIDEODRIVER=dummy` also works). The GL renderer needs an X server: run it under
+`xvfb-run -a tools/agentshot.py --renderer gl ...` (Mesa llvmpipe; packages `xvfb xauth
+libgl1-mesa-dri`). The tool refuses `--renderer gl` without a display.
 The interface is the same as in the Quake 1 reference (`../quake`).
 
 ### tools/agentshot.py (start here)
@@ -137,7 +166,7 @@ JSON fields:
   view leaf/cluster/area/contents, resolution, refdef rect, fov, viewsize, hud, renderer.
 - Demo mode writes `{"timedemo": {demo, frames, seconds, fps}, "screenshot", "log"}`.
 
-### Console commands (macos/agent.c; not in vanilla Quake 2)
+### Console commands (sdl/agent.c; not in vanilla Quake 2)
 
 | Command | Effect |
 |---|---|
@@ -170,22 +199,28 @@ process is left running (`pkill -x quake2`).
 To see the exact edits, diff against upstream id-Software/Quake-2 commit 372afde (`git log` here
 starts with the pristine upstream import).
 
-Platform layer (new files in `Quake-2/macos/`, replacing the `linux/` equivalents):
-- `sys_macos.c` (main, timing, game module loading `game.dylib`), `q_shmacos.c` (hunk memory).
-- `vid_so.c` (renderer loading `ref_*.dylib`, mode handling) and `vid_menu.c`.
+Platform layer (new files in `Quake-2/sdl/`, replacing the `linux/` equivalents; one code base for
+macOS and Linux, built by `Quake-2/Makefile.sdl`):
+- `sys_sdl.c` (main, timing, game module loading `game.dylib`/`game.so`, chdir to the executable's
+  directory via `_NSGetExecutablePath` or `/proc/self/exe`), `q_shsdl.c` (hunk memory).
+- `vid_so.c` (renderer loading `ref_*.dylib`/`ref_*.so`, mode handling) and `vid_menu.c`.
 - `in_sdl.c` (keyboard/mouse; mouse captured while playing, free in menus/console when windowed).
-- `gl_sdl.c` (GLimp_*: SDL OpenGL 2.1 compatibility context; QGL loaded from OpenGL.framework).
+- `gl_sdl.c` (GLimp_*: SDL OpenGL 2.1 compatibility context). QGL is id's `linux/qgl_linux.c`, which
+  binds the GL 1.1 functions at link time: `ref_gl` links OpenGL.framework on macOS and `libGL.so.1`
+  on Linux. As in the original non-Windows builds, no GL extensions are used (they are `#ifdef WIN32`).
 - `rw_sdl.c` (SWimp_*: 8-bit buffer + palette for the software renderer, presented through SDL's
-  OpenGL render driver with vsync off, like the original's immediate `XPutImage`), `sdl_ref.h`.
+  OpenGL render driver with vsync off, like the original's immediate `XPutImage`; without a GL-capable
+  display, e.g. `SDL_VIDEODRIVER=offscreen`/`dummy`, SDL falls back to its software renderer), `sdl_ref.h`.
 - `snd_sdl.c` (SNDDMA_* over SDL audio), `cd_sdl.c` (`CDAudio_*` plays `baseq2/music/trackNN.ogg` via SDL_mixer).
-- `macos/include/GL`: GL headers.
+- `sdl/include/GL`: GL header shims (`<OpenGL/gl.h>` on macOS, the system `<GL/gl.h>` on Linux; GLU is
+  included but unused, so Linux needs no GLU package).
 - No x86 assembly (`-DC_ONLY`). The C fallbacks are id's own.
 
 Agent tooling (debug aids, not original; none of it changes game or renderer behavior):
 - `agent.c` (commands above), `agent_sv.c` (server side of `setpos`/`getpos`), `agent_ref.c`
   (linked into both renderers: PNG/BMP capture, renderer counters via the `agent_rstats` cvar while
   `agent_stats` is 1).
-- `sys_macos.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`.
+- `sys_sdl.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`.
 - `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds
   custom mode -1 (`vid_customwidth`/`vid_customheight`); `vid_menu.c` maps it to a valid menu entry.
 - `gl_sdl.c`/`rw_sdl.c`: capture and counters at `EndFrame`, `vid_hidden`.
@@ -207,7 +242,7 @@ Engine/game edits:
 - Compiler fixes: missing return values (`client/menu.c`, `ref_gl/gl_image.c`, `ref_gl/gl_rmain.c`,
   `linux/net_udp.c`), missing prototypes and includes (`game/q_shared.h`, `game/m_boss31.c`,
   `linux/net_udp.c`), armor index statics made global (`game/g_items.c`), `qcommon/qcommon.h`
-  BUILDSTRING/CPUSTRING for macOS.
+  BUILDSTRING/CPUSTRING for macOS and CPUSTRING `x86_64`/`aarch64` for Linux (version string only).
 
 ## Where things are
 
@@ -222,7 +257,7 @@ Engine/game edits:
 | HUD / menus / console | `client/cl_scrn.c` (status bar layout: `SCR_ExecuteLayoutString`), `cl_inv.c`, `menu.c`, `console.c`, `keys.c` |
 | Cinematics | `client/cl_cin.c` |
 | Sound | `client/snd_dma.c`, `snd_mix.c`, `snd_mem.c` |
-| Game logic (game.dylib) | `game/g_*.c` (entities, items, combat, triggers, AI in `g_ai.c`), `p_*.c` (player: weapons, view, HUD stats), `m_*.c` (monsters, one per type) |
+| Game logic (game.dylib / game.so) | `game/g_*.c` (entities, items, combat, triggers, AI in `g_ai.c`), `p_*.c` (player: weapons, view, HUD stats), `m_*.c` (monsters, one per type) |
 | Shared types / API | `game/q_shared.h`, `game/game.h`, `client/ref.h` (renderer API) |
 | OpenGL renderer | `ref_gl/gl_rmain.c`, `gl_rsurf.c` (lightmaps), `gl_mesh.c`, `gl_image.c`, `gl_model.c`, `gl_warp.c` (sky, water) |
 | Software renderer | `ref_soft/r_main.c`, `r_bsp.c`, `r_edge.c`, `r_surf.c`, `r_alias.c`, `r_poly.c`, `r_scan.c` |
