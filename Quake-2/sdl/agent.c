@@ -15,11 +15,15 @@
 **   agent_quit                      exit immediately (no config.cfg write)
 **   agent_hud 0|1                   hide / restore the status bar (Quake 2 has no
 **                                   vanilla way; the layout string is cleared locally)
+**   agent_ents <file.json> [prefix] write the game's in-use edicts as JSON (only those
+**                                   whose classname starts with prefix, if given)
+**   agent_at <seconds> <cmds>       run <cmds> once the game's level time reaches <seconds>
 **
 ** Quote multi-command text: agent_sleep 10 "give Railgun; use Railgun"
 **
 ** Pieces elsewhere (all in sdl/):
 **   agent_sv.c     server half of setpos/getpos (server.h and client.h can't be mixed)
+**   agent_game.c   reads the game module's edicts and level time (built with g_local.h)
 **   vid_so.c       wraps the renderer's BeginFrame/RenderFrame/EndFrame to time
 **                  render and present (Agent_Ref* below), and supports vid_hidden
 **   agent_ref.c    in the renderers: writes captures (cvar agent_capture_path)
@@ -37,6 +41,10 @@
 
 qboolean Agent_SV_SetPos (vec3_t pos, vec3_t angles);	// agent_sv.c
 qboolean Agent_SV_GetPos (vec3_t pos);
+qboolean Agent_SV_GameEdicts (void **edicts, int *edict_size, int *num_edicts, const char **map);
+float	Agent_Game_LevelTime (void);						// agent_game.c
+int		Agent_Game_WriteEnts (FILE *f, void *edicts, int edict_size, int num_edicts,
+			const char *map, float skill, const char *prefix);
 
 extern cvar_t	*vid_ref;
 extern cvar_t	*cl_maxfps;
@@ -54,6 +62,17 @@ typedef struct
 
 static pending_t	pending[MAX_PENDING];
 static int			numpending;
+
+// agent_at: commands waiting for a level time, fired in the order they were queued
+#define MAX_TIMED		32
+typedef struct
+{
+	float	time;
+	char	text[1024];
+} timed_t;
+
+static timed_t	timed[MAX_TIMED];
+static int		numtimed;
 
 static cvar_t	*agent_settle;
 static cvar_t	*agent_capture_path;
@@ -365,6 +384,87 @@ static void Agent_Sleep_f (void)
 	Agent_Queue (atoi (Cmd_Argv (1)), Agent_ArgsAfter (1));
 }
 
+static void Agent_At_f (void)
+{
+	if (Cmd_Argc () < 3)
+	{
+		Com_Printf ("usage: agent_at <seconds> <commands>  (level time, as agent_ents reports it)\n");
+		return;
+	}
+	if (numtimed == MAX_TIMED)
+	{
+		Com_Printf ("agent_at: %i commands already pending; wait for one to run\n", MAX_TIMED);
+		return;
+	}
+	timed[numtimed].time = atof (Cmd_Argv (1));
+	strlcpy (timed[numtimed].text, Agent_ArgsAfter (1), sizeof(timed[0].text));
+	numtimed++;
+}
+
+/* level time of the running local game, or -1 */
+static float Agent_LevelTime (void)
+{
+	void		*edicts;
+	int			size, num;
+	const char	*map;
+
+	if (!Agent_SV_GameEdicts (&edicts, &size, &num, &map))
+		return -1;
+	return Agent_Game_LevelTime ();
+}
+
+static void Agent_TimedFrame (void)
+{
+	float	now = Agent_LevelTime ();
+	int		i, j;
+
+	if (now < 0)
+		return;
+	for (i = 0 ; i < numtimed ; )
+	{
+		if (now + 0.0001f >= timed[i].time)
+		{
+			Cbuf_AddText (timed[i].text);
+			Cbuf_AddText ("\n");
+			for (j = i + 1 ; j < numtimed ; j++)
+				timed[j - 1] = timed[j];
+			numtimed--;
+			continue;
+		}
+		i++;
+	}
+}
+
+static void Agent_Ents_f (void)
+{
+	void		*edicts;
+	int			size, num, count;
+	const char	*map, *prefix;
+	FILE		*f;
+
+	if (Cmd_Argc () < 2)
+	{
+		Com_Printf ("usage: agent_ents <file.json> [classname-prefix]\n");
+		return;
+	}
+	if (!Agent_SV_GameEdicts (&edicts, &size, &num, &map))
+	{
+		Com_Printf ("agent_ents: no local game running; load a map first (map base1)\n");
+		return;
+	}
+	f = fopen (Cmd_Argv (1), "w");
+	if (!f)
+	{
+		Com_Printf ("agent_ents: can't write %s; check the directory exists\n", Cmd_Argv (1));
+		return;
+	}
+	prefix = Cmd_Argc () > 2 ? Cmd_Argv (2) : NULL;
+	count = Agent_Game_WriteEnts (f, edicts, size, num, map, Cvar_VariableValue ("skill"), prefix);
+	fclose (f);
+	if (count >= 0)
+		Com_Printf ("agent_ents: %i entities -> %s\n", count, Cmd_Argv (1));
+}
+
 static void Agent_Capture_f (void)
 {
 	if (Cmd_Argc () < 2)
@@ -581,6 +681,10 @@ void Agent_Frame (void)
 {
 	int		i;
 
+	// level-time commands are checked after every engine frame, presented or not
+	if (numtimed)
+		Agent_TimedFrame ();
+
 	if (cls.framecount == last_framecount)
 		return;		// no frame was presented this time around
 	last_framecount = cls.framecount;
@@ -636,4 +740,6 @@ void Agent_Init (void)
 	Cmd_AddCommand ("agent_info", Agent_Info_f);
 	Cmd_AddCommand ("agent_quit", Agent_Quit_f);
 	Cmd_AddCommand ("agent_hud", Agent_Hud_f);
+	Cmd_AddCommand ("agent_ents", Agent_Ents_f);
+	Cmd_AddCommand ("agent_at", Agent_At_f);
 }

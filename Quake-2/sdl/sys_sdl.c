@@ -202,6 +202,19 @@ void Sys_UnloadGame (void)
 
 /*
 =================
+Sys_GameSymbol
+
+Agent tooling (sdl/agent_game.c): address of a global the game module
+exports, e.g. "level"; NULL when no game module is loaded.
+=================
+*/
+void *Sys_GameSymbol (const char *name)
+{
+	return game_library ? dlsym (game_library, name) : NULL;
+}
+
+/*
+=================
 Sys_GetGameAPI
 
 Loads the game dll

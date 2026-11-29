@@ -105,9 +105,10 @@ Use this to look at how the original game renders a place, or to measure it.
 
 Headless Linux (no X/Wayland display): the software renderer runs without a display
 (`agentshot.py` sets `SDL_VIDEODRIVER=offscreen` when neither `DISPLAY` nor `WAYLAND_DISPLAY`
-is set; `SDL_VIDEODRIVER=dummy` also works). The GL renderer needs an X server: run it under
-`xvfb-run -a tools/agentshot.py --renderer gl ...` (Mesa llvmpipe; packages `xvfb xauth
-libgl1-mesa-dri`). The tool refuses `--renderer gl` without a display.
+is set; `SDL_VIDEODRIVER=dummy` also works). Without `--renderer`, the tool picks `gl` when there
+is a display and `soft` when there is none, and says so on stderr. The GL renderer needs an X
+server: run it under `xvfb-run -a tools/agentshot.py --renderer gl ...` (Mesa llvmpipe; packages
+`xvfb xauth libgl1-mesa-dri`). The tool refuses an explicit `--renderer gl` without a display.
 The interface is the same as in the Quake 1 reference (`../quake`).
 
 ### tools/agentshot.py (start here)
@@ -119,6 +120,8 @@ tools/agentshot.py --map base1 --pos 128 -320 24 --angles 0 135 0 --weapon railg
 tools/agentshot.py --map base1 --pos 40 -230 24 --angles 10 135 0 --renderer soft --width 800 \
     --nohud --cmd "cl_gun 0" --out /tmp/q2/x
 tools/agentshot.py --demo demo1 --out /tmp/q2/demo1        # timedemo fps + a mid-demo screenshot
+tools/agentshot.py --map base1 --skill 1 --fixed --ents 0,3 --ents-filter monster_ --out /tmp/q2/e
+    # /tmp/q2/e.ents.0.json (first frame) and /tmp/q2/e.ents.3.json (level time 3 s)
 ```
 
 The script runs a hidden window (`--show` to see it) with sound off (`--sound` turns it on).
@@ -138,8 +141,23 @@ printed to stdout. Exit code 0 means success. A run takes about 3 s.
 - Weapons: `blaster shotgun supershotgun machinegun chaingun grenadelauncher rocketlauncher
   hyperblaster railgun bfg grenades`, or the bind keys `1`–`9`, `0` (BFG), or
   `bl sg ssg mg cg gl rl hb rg`, or the item name (`"Rocket Launcher"`).
-- Other options: `--renderer gl|soft` (default gl), `--width/--height` (default 640x480, any size
+- Other options: `--renderer gl|soft` (default gl, soft without a display), `--width/--height` (default 640x480, any size
   via a custom mode), `--skill 0-3`, `--fov`, `--nohud`, `--timeout`.
+- Observing outcomes (numbers, not pictures):
+  - `--ents T[,T...]`: at each level time T (seconds; `0` = the first frame of the level) write
+    `<out>.ents.<T>.json` (the `agent_ents` format below; T printed with `%g`, so `3` not `3.0`).
+    `--ents-filter PREFIX` keeps only classnames starting with PREFIX (e.g. `monster_`). The run
+    quits once the last dump is written; the result JSON lists them under `ents`. Not with `--pause`
+    (a paused world's clock stops).
+  - `--shot-at T`: take the screenshot at level time T with the world running (instead of after the
+    bench). Not with `--pause`.
+  - `--fixed [MS]`: every engine frame advances exactly MS milliseconds (default 10), through the
+    vanilla `fixedtime` cvar, so a run repeats exactly (same inputs, same dumps); without it the
+    frame times follow the wall clock and runs differ. The level then runs faster than real time
+    on a fast machine. The result JSON gets `fixedtime_ms`.
+  - The first frame of a level is at level time **0.2 s** (the server runs the game twice while
+    spawning, before the first client frame); the level clock moves in 0.1 s server frames.
+  - god and notarget stay on by default (`--no-god`, `--no-notarget`): monsters ignore the player.
 - `--pos` is the player **origin**; the eye is origin + 22 z when standing (`state.eye` in the JSON).
 - `--angles` is pitch yaw roll in degrees: pitch > 0 looks **down**, yaw 0 = +X, 90 = +Y.
   Angles go through the protocol as 16-bit shorts (`ANGLE2SHORT`, 360/65536 degrees), so they come
@@ -178,9 +196,18 @@ JSON fields:
 | `agent_bench <frames> <file.json>` | Measure the next N frames and write bench + state JSON (also prints a summary line). |
 | `agent_info [file.json]` | Write the state JSON (or print to stdout) and print a `setpos` line. |
 | `agent_quit` | Exit immediately: no `config.cfg` write. |
+| `agent_ents <file.json> [prefix]` | Write every in-use game edict (only those whose classname starts with `prefix`, if given) as JSON and print `agent_ents: N entities -> file`. Read-only. Shape below. |
+| `agent_at <seconds> <cmds>` | Run `<cmds>` once the game's level time reaches `<seconds>` (checked after every engine frame; fires at once if already past). Up to 32 pending, run in the order queued. Can be queued before `map`: `+agent_at 0 "agent_ents /tmp/e.json"` fires on the level's first frame. Quote multiple commands. |
 | `agent_hud 0\|1` | Hide/restore the status bar by clearing the client's copy of `CS_STATUSBAR` (vanilla Quake 2 has no `viewsize` above 100). |
 | `+set vid_hidden 1` | Create the window hidden; rendering and capture still work. |
 | `gl_mode -1` / `sw_mode -1` | Custom mode: `vid_customwidth` x `vid_customheight`. |
+
+`agent_ents` JSON: `{"map", "skill", "time" (level time, s), "entities": [{"num" (edict number),
+"classname", "targetname", "target", "model" (strings or null), "origin", "angles", "mins", "maxs",
+"velocity" ([x,y,z]), "health", "max_health", "takedamage", "deadflag", "movetype", "solid",
+"flags" (number), "onground" (bool), "groundentity" (edict number or -1; 0 is the world),
+"waterlevel", "frame", "nextthink" (level time, s), "enemy" (edict number or -1), "spawnflags"}]}`.
+Floats are written with 9 significant digits, so they round-trip exactly.
 
 Vanilla commands that are useful here: `god`, `notarget`, `noclip`, `give <item>|all|ammo|health`,
 `use <item>`, `map`, `skill`, `pause` (`scr_showpause 0` hides the plaque), `fov`, `cl_gun 0`,
@@ -191,7 +218,8 @@ You can also drive the engine by hand:
 `./quake2 +set vid_hidden 1 +set s_initsound 0 +map base1 +agent_when_ready exec agent/x.cfg`.
 Write the cfg into `baseq2/agent/`, and end it with `agent_quit`. Command-line text and cfg files
 have no length problem, but a single token (e.g. an alias body in quotes) is cut at 128 characters
-(`MAX_TOKEN_CHARS`), so chain cfg files instead of long aliases. Always make sure no `quake2`
+(`MAX_TOKEN_CHARS`), so chain cfg files instead of long aliases. The engine also refuses more than 50 command-line arguments (`MAX_NUM_ARGVS`;
+it crashes on the way out), so put long setups (many `agent_at` lines) in a cfg and `+exec` it. Always make sure no `quake2`
 process is left running (`pkill -x quake2`).
 
 ## Deviations from upstream id source
@@ -217,10 +245,14 @@ macOS and Linux, built by `Quake-2/Makefile.sdl`):
 - No x86 assembly (`-DC_ONLY`). The C fallbacks are id's own.
 
 Agent tooling (debug aids, not original; none of it changes game or renderer behavior):
-- `agent.c` (commands above), `agent_sv.c` (server side of `setpos`/`getpos`), `agent_ref.c`
+- `agent.c` (commands above), `agent_sv.c` (server side of `setpos`/`getpos`, the game's edict
+  list for `agent_ents`), `agent_game.c` (`agent_ents`/`agent_at`: compiled with the game's own
+  `game/g_local.h` to read the edicts the unmodified game module gave the server, and its
+  exported `level` for the level time; read-only), `agent_ref.c`
   (linked into both renderers: PNG/BMP capture, renderer counters via the `agent_rstats` cvar while
   `agent_stats` is 1).
-- `sys_sdl.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`.
+- `sys_sdl.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`,
+  and adds `Sys_GameSymbol` (dlsym into the loaded game module) for `agent_game.c`.
 - `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds
   custom mode -1 (`vid_customwidth`/`vid_customheight`); `vid_menu.c` maps it to a valid menu entry.
 - `gl_sdl.c`/`rw_sdl.c`: capture and counters at `EndFrame`, `vid_hidden`.
