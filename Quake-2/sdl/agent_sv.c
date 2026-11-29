@@ -65,3 +65,18 @@ qboolean Agent_SV_GetPos (vec3_t pos)
 	VectorCopy (ent->s.origin, pos);
 	return true;
 }
+
+/*
+** The game's edicts as the game handed them to the server (agent_ents,
+** sdl/agent_game.c reads them).  False while no level is running.
+*/
+qboolean Agent_SV_GameEdicts (void **edicts, int *edict_size, int *num_edicts, const char **map)
+{
+	if (sv.state != ss_game || !ge || !ge->edicts)
+		return false;
+	*edicts = ge->edicts;
+	*edict_size = ge->edict_size;
+	*num_edicts = ge->num_edicts;
+	*map = sv.name;
+	return true;
+}

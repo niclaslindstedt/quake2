@@ -9,10 +9,14 @@ Examples
       --pause --bench 120 --out /tmp/shot
   tools/agentshot.py --map base1 --renderer soft --width 800 --height 600 --nohud --out /tmp/x
   tools/agentshot.py --demo demo1 --out /tmp/demo1      # timedemo benchmark
+  tools/agentshot.py --map base1 --fixed --ents 0,3 --ents-filter monster_ --out /tmp/e
+      # entity dumps at level times 0 (the first frame) and 3 s: /tmp/e.ents.0.json, /tmp/e.ents.3.json
 
 Headless Linux: the software renderer needs no display (SDL_VIDEODRIVER=offscreen
-is set automatically when neither DISPLAY nor WAYLAND_DISPLAY is set); run the GL
-renderer under a virtual X server, e.g. xvfb-run -a tools/agentshot.py ... (Mesa llvmpipe).
+is set automatically when neither DISPLAY nor WAYLAND_DISPLAY is set). Without
+--renderer, the tool uses gl when there is a display and soft when there is none
+(it says so on stderr); run the GL renderer under a virtual X server, e.g.
+xvfb-run -a tools/agentshot.py --renderer gl ... (Mesa llvmpipe).
 
 Outputs <out>.png (native engine resolution), <out>.json (bench + state), <out>.log
 (engine stdout). Prints the JSON to stdout. Exit status 0 on success.
@@ -73,10 +77,21 @@ def parse_args():
     p.add_argument("--bench", type=int, default=60, help="frames to measure (default 60)")
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--height", type=int, help="default: width * 3/4")
-    p.add_argument("--renderer", choices=["gl", "soft"], default="gl", help="default gl")
+    p.add_argument("--renderer", choices=["gl", "soft"],
+                   help="default gl; soft when there is no display (headless Linux)")
     p.add_argument("--cmd", action="append", default=[], help="extra console command (repeatable), run after setup")
     p.add_argument("--show", action="store_true", help="show the window (default: hidden)")
     p.add_argument("--sound", action="store_true", help="enable sound/music (default: off)")
+    p.add_argument("--ents", metavar="T[,T...]",
+                   help="dump the game's entities at these level times (seconds; 0 = the first frame) "
+                        "to <out>.ents.<T>.json")
+    p.add_argument("--ents-filter", metavar="PREFIX", help="only entities whose classname starts "
+                                                          "with PREFIX, e.g. monster_")
+    p.add_argument("--shot-at", type=float, metavar="T",
+                   help="take the screenshot at level time T (seconds), world not paused")
+    p.add_argument("--fixed", nargs="?", type=int, const=10, metavar="MS",
+                   help="fixed engine step of MS milliseconds (vanilla cvar fixedtime; default 10) "
+                        "so runs repeat")
     p.add_argument("--timeout", type=float, default=90)
     p.add_argument("--out", required=True, help="output path without extension")
     a = p.parse_args()
@@ -84,6 +99,24 @@ def parse_args():
         p.error("--map or --demo is required")
     if a.angles and not a.pos:
         p.error("--angles requires --pos")
+    if a.renderer is None:
+        headless = sys.platform.startswith("linux") and not (os.environ.get("DISPLAY")
+                                                             or os.environ.get("WAYLAND_DISPLAY"))
+        a.renderer = "soft" if headless else "gl"
+        if headless:
+            print("agentshot: no display, using --renderer soft", file=sys.stderr)
+    a.ents_times = []
+    if a.ents:
+        try:
+            a.ents_times = [float(t) for t in a.ents.split(",") if t.strip()]
+        except ValueError:
+            p.error("--ents takes level times in seconds, e.g. --ents 0,3")
+    if a.demo and (a.ents_times or a.shot_at is not None):
+        p.error("--ents and --shot-at need --map")
+    if a.pause and a.ents_times:
+        p.error("--pause stops the level clock that --ents waits on; drop --pause")
+    if a.pause and a.shot_at is not None:
+        p.error("--shot-at keeps the world running; drop --pause")
     if a.renderer == "soft" and (a.width > 1600 or (a.height or 0) > 1200):
         p.error("the software renderer is limited to 1600x1200")
     return a
@@ -131,6 +164,8 @@ def run(args):
         cmdline += ["+set", "vid_hidden", "1"]
     if not args.sound:
         cmdline += ["+set", "s_initsound", "0", "+set", "cd_nocd", "1"]
+    if args.fixed:
+        cmdline += ["+set", "fixedtime", str(args.fixed)]
 
     if args.demo:
         # timedemo: engine prints "N frames, S seconds: F fps"; capture a frame on the way
@@ -176,7 +211,29 @@ def run(args):
             f"agent_bench {args.bench} {js}",
             f"agent_sleep {args.bench + 2} exec agent/e{tag}.cfg",
         ])
-        write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", "agent_sleep 3 agent_quit"])
+        # entity dumps and a timed screenshot are queued before the map loads, so time 0
+        # fires on the first frame of the level; the run quits once the last one has run
+        timed = []
+        ents_files = {}
+        for t in args.ents_times:
+            name = f"{out}.ents.{t:g}.json"
+            ents_files[f"{t:g}"] = name
+            if os.path.exists(name):
+                os.remove(name)
+            filt = f" {args.ents_filter}" if args.ents_filter else ""
+            timed.append(f'agent_at {t:g} "agent_ents {name}{filt}"')
+        last = max(args.ents_times + ([args.shot_at] if args.shot_at is not None else []), default=None)
+        if args.shot_at is not None:
+            timed.append(f'agent_at {args.shot_at:g} "agent_capture {png}"')
+            write_cfg(f"e{tag}.cfg", [f"agent_at {last:g} agent_sleep 3 agent_quit"])
+        elif last is not None:
+            write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", f"agent_at {last:g} agent_sleep 3 agent_quit"])
+        else:
+            write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", "agent_sleep 3 agent_quit"])
+        if timed:
+            # a cfg, not +agent_at arguments: the engine refuses more than 50 argv entries
+            write_cfg(f"t{tag}.cfg", timed)
+            cmdline += ["+exec", f"agent/t{tag}.cfg"]
 
         cmdline += ["+set", "scr_conspeed", "100000", "+set", "con_notifytime", "0",
                     "+set", "skill", str(args.skill), "+map", args.map,
@@ -250,11 +307,19 @@ def run(args):
     with open(js) as f:
         result = json.load(f)
     result["screenshot"] = png if os.path.exists(png) else None
+    if args.ents_times:
+        result["ents"] = {t: (f if os.path.exists(f) else None) for t, f in ents_files.items()}
+        missing = [t for t, f in result["ents"].items() if not f]
+        if missing:
+            print(f"entity dumps not written for level times {', '.join(missing)}; see {log}", file=sys.stderr)
+    if args.fixed:
+        result["fixedtime_ms"] = args.fixed
     result["log"] = log
     with open(js, "w") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result, indent=2))
-    return 0 if result["screenshot"] else 1
+    ok = result["screenshot"] and all(result.get("ents", {}).values())
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

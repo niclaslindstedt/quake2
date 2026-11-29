@@ -104,7 +104,8 @@ QUAKE2_SRCS = \
 	$(SERVER_DIR)/sv_user.c $(SERVER_DIR)/sv_world.c \
 	$(SDL_DIR)/vid_menu.c $(LINUX_DIR)/glob.c $(LINUX_DIR)/net_udp.c \
 	$(SDL_DIR)/sys_sdl.c $(SDL_DIR)/q_shsdl.c $(SDL_DIR)/vid_so.c \
-	$(SDL_DIR)/snd_sdl.c $(SDL_DIR)/cd_sdl.c $(SDL_DIR)/agent.c $(SDL_DIR)/agent_sv.c
+	$(SDL_DIR)/snd_sdl.c $(SDL_DIR)/cd_sdl.c $(SDL_DIR)/agent.c $(SDL_DIR)/agent_sv.c \
+	$(SDL_DIR)/agent_game.c
 
 QUAKE2_CFLAGS = $(SDL_CFLAGS)
 QUAKE2_LIBS   = $(SDL_LIBS) -ldl -lm
