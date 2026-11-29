@@ -262,6 +262,8 @@ Engine/game edits:
 - 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
   (`server/sv_world.c`) use `offsetof`; pointer compares in `client/cl_scrn.c`; aligned casts in
   `ref_soft/r_edge.c`; surface cache blocks pointer-aligned (`ref_soft/r_surf.c`).
+- `server/sv_init.c:SV_Map`: `strcpy(level, level+1)` (overlapping, aborted under macOS
+  `_FORTIFY_SOURCE` on New Game / `gamemap "*..."`) → `memmove`.
 - `server/sv_ents.c`: fat PVS merge uses `int` instead of `long` (8-byte `long` overran the buffer).
 - `ref_soft/r_poly.c`: `sizeof(pv)` → `sizeof(*pv)` (vertex stepping was wrong with 8-byte pointers).
   **Behavioral deviation:** `R_PolygonScanLeftEdge` now clamps vertices to the view rectangle,

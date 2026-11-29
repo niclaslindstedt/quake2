@@ -431,7 +431,7 @@ void SV_Map (qboolean attractloop, char *levelstring, qboolean loadgame)
 
 	// skip the end-of-unit flag if necessary
 	if (level[0] == '*')
-		strcpy (level, level+1);
+		memmove (level, level+1, strlen(level+1)+1);	// port: was strcpy on overlapping buffers (aborts under macOS _FORTIFY_SOURCE)
 
 	l = strlen(level);
 	if (l > 4 && !strcmp (level+l-4, ".cin") )
