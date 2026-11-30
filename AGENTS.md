@@ -276,6 +276,8 @@ Mission packs (`xatrix/`, `rogue/`; imported unchanged in their own commit, then
   `q_shared.h` includes and the `true`/`false` undef.
 - `rogue/g_local.h`: `<nan.h>` (IRIX) replaced by `<math.h>`, and `_isnan` is `isnan` (the shipped
   Windows build's `_isnan`; the old non-Windows `(a)==NAN` was never true).
+- `rogue/m_flyer.c`: `flyer_blocked` returns `qboolean`, not `int`, the type of the `blocked` slot it
+  fills (clang refuses the mismatched function pointer).
 - Functions that end without a `return` are left as shipped (`-Wno-return-type` for the packs).
 - `rogue/m_move2.c` (an older copy of `m_move.c` shipped beside it) is not built.
 
