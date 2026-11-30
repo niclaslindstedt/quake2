@@ -36,6 +36,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.join(ROOT, "quake2")
 AGENT_DIR = os.path.join(ROOT, "baseq2", "agent")   # cfg scratch files (exec'd as agent/*.cfg)
+SHLIBEXT = ".dylib" if sys.platform == "darwin" else ".so"
 
 # name -> (item name for give/use, default bind key in vanilla)
 WEAPONS = {
@@ -67,6 +68,8 @@ def parse_args():
                                     "rocketlauncher hyperblaster railgun bfg grenades (or 1-9, 0 = bfg, "
                                     "sg/ssg/mg/cg/gl/rl/hb/rg, or the item name)")
     p.add_argument("--skill", type=int, default=1, help="0-3 (default 1)")
+    p.add_argument("--game", help="a mission pack's game folder: xatrix (The Reckoning) or rogue "
+                                  "(Ground Zero); its pak0.pak goes in that folder (git-ignored)")
     p.add_argument("--no-god", action="store_true", help="don't enable god mode")
     p.add_argument("--no-notarget", action="store_true", help="don't enable notarget")
     p.add_argument("--pause", action="store_true", help="freeze the world before measuring/capturing")
@@ -166,6 +169,12 @@ def run(args):
         cmdline += ["+set", "s_initsound", "0", "+set", "cd_nocd", "1"]
     if args.fixed:
         cmdline += ["+set", "fixedtime", str(args.fixed)]
+    if args.game:
+        if not os.path.exists(os.path.join(ROOT, args.game, "pak0.pak")):
+            sys.exit(f"{args.game}/pak0.pak missing: copy the mission pack's pak0.pak there")
+        if not os.path.exists(os.path.join(ROOT, args.game, "game" + SHLIBEXT)):
+            sys.exit(f"{args.game}/game{SHLIBEXT} missing: run make")
+        cmdline += ["+set", "game", args.game]
 
     if args.demo:
         # timedemo: engine prints "N frames, S seconds: F fps"; capture a frame on the way
@@ -230,13 +239,12 @@ def run(args):
             write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", f"agent_at {last:g} agent_sleep 3 agent_quit"])
         else:
             write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", "agent_sleep 3 agent_quit"])
-        if timed:
-            # a cfg, not +agent_at arguments: the engine refuses more than 50 argv entries
-            write_cfg(f"t{tag}.cfg", timed)
-            cmdline += ["+exec", f"agent/t{tag}.cfg"]
+        # a cfg, not +set and +agent_at arguments: the engine refuses more than 50 argv
+        # entries (and crashes on the way out)
+        write_cfg(f"t{tag}.cfg", ["set scr_conspeed 100000", "set con_notifytime 0"] + timed)
+        cmdline += ["+exec", f"agent/t{tag}.cfg"]
 
-        cmdline += ["+set", "scr_conspeed", "100000", "+set", "con_notifytime", "0",
-                    "+set", "skill", str(args.skill), "+map", args.map,
+        cmdline += ["+set", "skill", str(args.skill), "+map", args.map,
                     "+agent_when_ready", "exec", f"agent/a{tag}.cfg"]
 
     start = time.time()

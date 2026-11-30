@@ -25,6 +25,7 @@ quake2/
   quake2             built engine executable
   ref_gl.dylib       OpenGL renderer (dlopen'd; ref_gl.so on Linux)
   ref_soft.dylib     software renderer (ref_soft.so on Linux)
+  xatrix/, rogue/    the mission packs: built game module + the pack's pak0.pak (local only, git-ignored)
   baseq2/            game data: local only, git-ignored, NEVER commit or publish
     pak0-3.pak       registered Quake 2 data (demos/demo1.dm2, demo2.dm2 are in pak0)
     game.dylib       built game module (from Quake-2/game/; game.so on Linux)
@@ -38,6 +39,8 @@ quake2/
     client/ server/ qcommon/ game/ ref_gl/ ref_soft/   engine, game and renderers
     baseq2/          id's sample config.cfg (part of the GPL source tree, not game data)
     ctf/             Threewave CTF game source: reference only, NOT built
+    xatrix/ rogue/   the mission packs' game source (The Reckoning, Ground Zero; id's 3.20 release,
+                     GPL v2 as id's other game code), built as xatrix/game.so and rogue/game.so
     linux/ win32/ irix/ solaris/ rhapsody/ unix/   id's original platform layers (reference, unchanged
                      except as listed below; linux/net_udp.c, linux/glob.c and linux/qgl_linux.c are used)
 ```
@@ -66,6 +69,10 @@ goes into `baseq2/` (git-ignored like all data); never commit it either:
 ```
 unzip -j q2-314-demo-x86.exe 'Install/Data/baseq2/pak0.pak' -d baseq2/
 ```
+
+The mission packs: copy each pack's `pak0.pak` into `xatrix/` (The Reckoning) or `rogue/`
+(Ground Zero) beside the built `game.so`; `tools/agentshot.py --game xatrix --map xswamp ...`
+plays one (the vanilla `+set game xatrix`, baseq2 underneath).
 
 The demo pak has the maps `demo1`, `demo2`, `demo3` (no `base1`) and the demo `q2demo1.dm2`
 (`tools/agentshot.py --map demo1 ...`, `--demo q2demo1`).
@@ -141,6 +148,8 @@ printed to stdout. Exit code 0 means success. A run takes about 3 s.
 - Weapons: `blaster shotgun supershotgun machinegun chaingun grenadelauncher rocketlauncher
   hyperblaster railgun bfg grenades`, or the bind keys `1`–`9`, `0` (BFG), or
   `bl sg ssg mg cg gl rl hb rg`, or the item name (`"Rocket Launcher"`).
+- `--game xatrix|rogue`: a mission pack (`+set game`), its maps and its game module; `agent_ents`
+  reads that module's edicts through its own copy of `agent_game.c` (below).
 - Other options: `--renderer gl|soft` (default gl, soft without a display), `--width/--height` (default 640x480, any size
   via a custom mode), `--skill 0-3`, `--fov`, `--nohud`, `--timeout`.
 - Observing outcomes (numbers, not pictures):
@@ -251,12 +260,26 @@ Agent tooling (debug aids, not original; none of it changes game or renderer beh
   exported `level` for the level time; read-only), `agent_ref.c`
   (linked into both renderers: PNG/BMP capture, renderer counters via the `agent_rstats` cvar while
   `agent_stats` is 1).
+- `agent_game.c` is also built into each mission pack's game module (`-DAGENT_IN_GAME`, against
+  that pack's `g_local.h`, exporting `Agent_Module_WriteEnts`/`Agent_Module_LevelTime`); `agent.c`
+  uses the module's copy when the loaded module has one, since a pack's edicts differ from baseq2's.
 - `sys_sdl.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`,
   and adds `Sys_GameSymbol` (dlsym into the loaded game module) for `agent_game.c`.
 - `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds
   custom mode -1 (`vid_customwidth`/`vid_customheight`); `vid_menu.c` maps it to a valid menu entry.
 - `gl_sdl.c`/`rw_sdl.c`: capture and counters at `EndFrame`, `vid_hidden`.
 - No id file was changed for the tooling.
+
+Mission packs (`xatrix/`, `rogue/`; imported unchanged in their own commit, then):
+- The same 64-bit and compiler fixes as `game/`: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` use `offsetof`;
+  armor index statics made global (`g_items.c`); `extern void SP_monster_makron`; the
+  `q_shared.h` includes and the `true`/`false` undef.
+- `rogue/g_local.h`: `<nan.h>` (IRIX) replaced by `<math.h>`, and `_isnan` is `isnan` (the shipped
+  Windows build's `_isnan`; the old non-Windows `(a)==NAN` was never true).
+- `rogue/m_flyer.c`: `flyer_blocked` returns `qboolean`, not `int`, the type of the `blocked` slot it
+  fills (clang refuses the mismatched function pointer).
+- Functions that end without a `return` are left as shipped (`-Wno-return-type` for the packs).
+- `rogue/m_move2.c` (an older copy of `m_move.c` shipped beside it) is not built.
 
 Engine/game edits:
 - 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
