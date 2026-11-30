@@ -45,6 +45,16 @@ qboolean Agent_SV_GameEdicts (void **edicts, int *edict_size, int *num_edicts, c
 float	Agent_Game_LevelTime (void);						// agent_game.c
 int		Agent_Game_WriteEnts (FILE *f, void *edicts, int edict_size, int num_edicts,
 			const char *map, float skill, const char *prefix);
+void	*Sys_GameSymbol (const char *name);					// sys_sdl.c
+
+/*
+** A game module built with its own copy of agent_game.c (a mission pack's,
+** Makefile.sdl) exports these; its edicts and level differ from baseq2's, so
+** they are read through the module's copy when it has one.
+*/
+typedef float	(*agent_leveltime_t) (void);
+typedef int		(*agent_writeents_t) (FILE *f, void *edicts, int edict_size, int num_edicts,
+			const char *map, float skill, const char *prefix);
 
 extern cvar_t	*vid_ref;
 extern cvar_t	*cl_maxfps;
@@ -410,7 +420,10 @@ static float Agent_LevelTime (void)
 
 	if (!Agent_SV_GameEdicts (&edicts, &size, &num, &map))
 		return -1;
-	return Agent_Game_LevelTime ();
+	{
+		agent_leveltime_t	own = (agent_leveltime_t)Sys_GameSymbol ("Agent_Module_LevelTime");
+		return own ? own () : Agent_Game_LevelTime ();
+	}
 }
 
 static void Agent_TimedFrame (void)
@@ -459,7 +472,11 @@ static void Agent_Ents_f (void)
 		return;
 	}
 	prefix = Cmd_Argc () > 2 ? Cmd_Argv (2) : NULL;
-	count = Agent_Game_WriteEnts (f, edicts, size, num, map, Cvar_VariableValue ("skill"), prefix);
+	{
+		agent_writeents_t	own = (agent_writeents_t)Sys_GameSymbol ("Agent_Module_WriteEnts");
+		count = (own ? own : Agent_Game_WriteEnts) (f, edicts, size, num, map,
+			Cvar_VariableValue ("skill"), prefix);
+	}
 	fclose (f);
 	if (count >= 0)
 		Com_Printf ("agent_ents: %i entities -> %s\n", count, Cmd_Argv (1));

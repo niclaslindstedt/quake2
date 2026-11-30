@@ -15,13 +15,29 @@
 ** are declared by hand below.
 */
 
+#ifdef AGENT_IN_GAME
+/*
+** Built into a game module other than baseq2's (the mission packs: Makefile.sdl
+** compiles this file once more with -DAGENT_IN_GAME -I<pack>), so the edicts are
+** read with that module's own g_local.h.  The engine finds these two functions
+** with Sys_GameSymbol and prefers them to its own (sdl/agent.c).
+*/
+#include "g_local.h"
+#define Agent_Game_LevelTime	Agent_Module_LevelTime
+#define Agent_Game_WriteEnts	Agent_Module_WriteEnts
+#define Com_Printf				gi.dprintf
+#define Sys_GameSymbol(name)	((void *)&level)
+#else
 #include "../game/g_local.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
 
+#ifndef AGENT_IN_GAME
 void	Com_Printf (char *fmt, ...);
 void	*Sys_GameSymbol (const char *name);		// sys_sdl.c
+#endif
 
 /* the game's level time in seconds, or -1 when no game module is loaded */
 float Agent_Game_LevelTime (void)

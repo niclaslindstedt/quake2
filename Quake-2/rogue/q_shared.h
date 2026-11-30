@@ -19,6 +19,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
+#include <ctype.h>
+#include <stdint.h>
+#include <stddef.h>
 
 #if (defined _M_IX86 || defined __i386__) && !defined C_ONLY && !defined __sun__
 #define id386	1
@@ -33,6 +36,9 @@
 #endif
 
 typedef unsigned char 		byte;
+// <stdbool.h> (pulled in by some system headers) defines true/false as macros
+#undef true
+#undef false
 typedef enum {false, true}	qboolean;
 
 

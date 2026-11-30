@@ -79,7 +79,8 @@ LINUX_DIR=linux
 SDL_DIR=sdl
 
 TARGETS = $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.$(SHLIBEXT) $(BUILDDIR)/ref_soft.$(SHLIBEXT) \
-          $(BUILDDIR)/game.$(SHLIBEXT)
+          $(BUILDDIR)/game.$(SHLIBEXT) \
+          $(BUILDDIR)/xatrix/game.$(SHLIBEXT) $(BUILDDIR)/rogue/game.$(SHLIBEXT)
 
 all: $(TARGETS)
 
@@ -145,6 +146,35 @@ $(BUILDDIR)/game/%.o: %.c
 	$(CC) $(CFLAGS) $(SHLIBCFLAGS) -o $@ -c $<
 
 #############################################################################
+# MISSION PACKS (xatrix: The Reckoning, rogue: Ground Zero)
+# Each one's game module, with sdl/agent_game.c built in against its own
+# g_local.h (-DAGENT_IN_GAME) so agent_ents reads its edicts.
+#############################################################################
+
+PACKS = xatrix rogue
+# Some of the packs' functions end without a return (as shipped); left as they are.
+PACK_CFLAGS = -Wno-error=return-type -Wno-return-type
+# rogue/m_move2.c is an older copy of rogue/m_move.c shipped beside it, never built.
+PACK_UNUSED = rogue/m_move2.c
+
+define PACK_RULES
+$(1)_SRCS = $$(filter-out $$(PACK_UNUSED),$$(wildcard $(1)/*.c))
+$(1)_OBJS = $$(patsubst %.c,$$(BUILDDIR)/%.o,$$($(1)_SRCS)) $$(BUILDDIR)/$(1)/agent_game.o
+
+$$(BUILDDIR)/$(1)/game.$$(SHLIBEXT): $$($(1)_OBJS)
+	$$(CC) $$(CFLAGS) $$(SHLIBLDFLAGS) -o $$@ $$^ -lm
+
+$$(BUILDDIR)/$(1)/%.o: $(1)/%.c
+	@mkdir -p $$(dir $$@)
+	$$(CC) $$(CFLAGS) $$(SHLIBCFLAGS) $$(PACK_CFLAGS) -o $$@ -c $$<
+
+$$(BUILDDIR)/$(1)/agent_game.o: $$(SDL_DIR)/agent_game.c
+	@mkdir -p $$(dir $$@)
+	$$(CC) $$(CFLAGS) $$(SHLIBCFLAGS) -DAGENT_IN_GAME -I$(1) -o $$@ -c $$<
+endef
+$(foreach p,$(PACKS),$(eval $(call PACK_RULES,$(p))))
+
+#############################################################################
 # REF_SOFT
 #############################################################################
 
@@ -195,6 +225,9 @@ install: all
 	cp $(BUILDDIR)/quake2 $(BUILDDIR)/ref_gl.$(SHLIBEXT) $(BUILDDIR)/ref_soft.$(SHLIBEXT) $(INSTALLDIR)/
 	mkdir -p $(INSTALLDIR)/baseq2
 	cp $(BUILDDIR)/game.$(SHLIBEXT) $(INSTALLDIR)/baseq2/
+	mkdir -p $(INSTALLDIR)/xatrix $(INSTALLDIR)/rogue
+	cp $(BUILDDIR)/xatrix/game.$(SHLIBEXT) $(INSTALLDIR)/xatrix/
+	cp $(BUILDDIR)/rogue/game.$(SHLIBEXT) $(INSTALLDIR)/rogue/
 
 clean:
 	rm -rf $(BUILDDIR)
