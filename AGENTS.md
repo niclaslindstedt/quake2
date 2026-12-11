@@ -291,7 +291,7 @@ Mission packs (`xatrix/`, `rogue/`; imported unchanged in their own commit, then
 - `rogue/m_move2.c` (an older copy of `m_move.c` shipped beside it) is not built.
 
 Engine/game edits:
-- `ref_gl/qgl.h`: `#undef GL_TEXTURE0`/`GL_TEXTURE1` (system GL headers define them; 3.21 uses them
+- `ref_gl/qgl.h`: no GLX under `USE_SDL`, and the qgl_linux.c declarations on macOS too; `#undef GL_TEXTURE0`/`GL_TEXTURE1` (system GL headers define them; 3.21 uses them
   as variables); `ref_gl/gl_rmain.c`: `Fake_glColorTableEXT` cast to `qglColorTableEXT`'s type (clang).
 - 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
   (`server/sv_world.c`) use `offsetof`; pointer compares in `client/cl_scrn.c`; aligned casts in
