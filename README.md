@@ -1,8 +1,8 @@
 # Quake 2 for macOS and Linux (id Software GPL source)
 
 Native macOS (Apple Silicon / x86_64) and Linux (x86_64 / aarch64) port of the
-original Quake 2 source code released by id Software under the GPL
-(https://github.com/id-Software/Quake-2, commit 372afde). The engine code in
+original Quake 2 source code released by id Software under the GPL, at its last
+version (3.21, `q2source-3.21.zip`; the 3.20 point release's fixes included). The engine code in
 `Quake-2/` is unchanged except for 64-bit and compiler fixes; the new platform
 layer lives in `Quake-2/sdl/` (SDL2 video, input, audio, OGG music as CD-audio
 replacement) and is shared by both systems.

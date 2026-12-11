@@ -2,7 +2,8 @@
 
 ## Purpose
 
-This directory is a **reference copy of the original Quake II (1997; GPL source release)**.
+This directory is a **reference copy of the original Quake II (1997) at its last version: id's 3.21
+GPL source release (2001), which holds every fix of the last point release, 3.20 (Dec 1998)**.
 Use it to check how the original game does things, and how it looks and behaves: engine, both
 renderers, game DLL logic (monsters, weapons, items, triggers), networking, menus, file formats.
 Its value depends on it staying vanilla:
@@ -32,16 +33,15 @@ quake2/
     music/trackNN.ogg  soundtrack (stands in for CD audio)
     players/, video/   player models/skins, cinematics (.cin)
     agent/           scratch cfgs written by tools/agentshot.py
-  Quake-2/           source of https://github.com/id-Software/Quake-2 (commit 372afde) + SDL2 port
+  Quake-2/           id's 3.21 source (q2source-3.21.zip, 2001-12-22) + SDL2 port
     sdl/             new SDL2 platform layer (macOS and Linux) and agent commands (all new code lives here)
     Makefile.sdl     build file for this port (detects Darwin/Linux); objects in Quake-2/build-darwin/
                      or Quake-2/build-linux/
     client/ server/ qcommon/ game/ ref_gl/ ref_soft/   engine, game and renderers
-    baseq2/          id's sample config.cfg (part of the GPL source tree, not game data)
     ctf/             Threewave CTF game source: reference only, NOT built
     xatrix/ rogue/   the mission packs' game source (The Reckoning, Ground Zero; id's 3.20 release,
                      GPL v2 as id's other game code), built as xatrix/game.so and rogue/game.so
-    linux/ win32/ irix/ solaris/ rhapsody/ unix/   id's original platform layers (reference, unchanged
+    linux/ win32/ irix/ solaris/ rhapsody/   id's original platform layers (reference, unchanged
                      except as listed below; linux/net_udp.c, linux/glob.c and linux/qgl_linux.c are used)
 ```
 
@@ -233,8 +233,13 @@ process is left running (`pkill -x quake2`).
 
 ## Deviations from upstream id source
 
-To see the exact edits, diff against upstream id-Software/Quake-2 commit 372afde (`git log` here
-starts with the pristine upstream import).
+To see the exact edits, diff against the pristine 3.21 import (the commit "chore: import id's Quake
+II 3.21 GPL source release"). History: `git log` starts with id's GitHub tree (id-Software/Quake-2
+372afde), which is the 3.19 code (`VERSION 3.19`); 3.21 replaced it because 3.19 lacks the 3.20
+point release's fixes (spawn view angles, intermission joins, `needpass`, railgun through gibs, the
+F-keys in demos, ...; `Quake-2/3.20_Changes.txt`, `3.21_Changes.txt`). The source zip and every
+point release are archived at https://github.com/Jason2Brownlee/Quake2OfficialArchive (`bin/`).
+The game data matches 3.20: its `pak2.pak` is the 45 KB one (3.19's patch shipped a 2.7 MB one).
 
 Platform layer (new files in `Quake-2/sdl/`, replacing the `linux/` equivalents; one code base for
 macOS and Linux, built by `Quake-2/Makefile.sdl`):
@@ -242,9 +247,13 @@ macOS and Linux, built by `Quake-2/Makefile.sdl`):
   directory via `_NSGetExecutablePath` or `/proc/self/exe`), `q_shsdl.c` (hunk memory).
 - `vid_so.c` (renderer loading `ref_*.dylib`/`ref_*.so`, mode handling) and `vid_menu.c`.
 - `in_sdl.c` (keyboard/mouse; mouse captured while playing, free in menus/console when windowed).
-- `gl_sdl.c` (GLimp_*: SDL OpenGL 2.1 compatibility context). QGL is id's `linux/qgl_linux.c`, which
-  binds the GL 1.1 functions at link time: `ref_gl` links OpenGL.framework on macOS and `libGL.so.1`
-  on Linux. As in the original non-Windows builds, no GL extensions are used (they are `#ifdef WIN32`).
+- `gl_sdl.c` (GLimp_*: SDL OpenGL 2.1 compatibility context; also `glw_state` and id's
+  `Fake_glColorTableEXT` from `linux/gl_glx.c`, which is not built). QGL is id's `linux/qgl_linux.c`
+  with `USE_SDL` edits: no GLX, the GL 1.1 entry points come from the system GL `ref_gl` links
+  (`dlopen("libGL.so.1")`, OpenGL.framework on macOS) instead of the library `gl_driver` names, and
+  `qwglGetProcAddress` is `SDL_GL_GetProcAddress`. As in 3.21 on every platform, `ref_gl/gl_rmain.c:R_Init`
+  then uses the GL extensions the driver has (`GL_ARB_multitexture`, `GL_EXT_compiled_vertex_array`,
+  `GL_EXT_point_parameters`; Mesa lists them all). 3.21 also sets `gl_finish 1` on Linux (vanilla).
 - `rw_sdl.c` (SWimp_*: 8-bit buffer + palette for the software renderer, presented through SDL's
   OpenGL render driver with vsync off, like the original's immediate `XPutImage`; without a GL-capable
   display, e.g. `SDL_VIDEODRIVER=offscreen`/`dummy`, SDL falls back to its software renderer), `sdl_ref.h`.
@@ -282,6 +291,8 @@ Mission packs (`xatrix/`, `rogue/`; imported unchanged in their own commit, then
 - `rogue/m_move2.c` (an older copy of `m_move.c` shipped beside it) is not built.
 
 Engine/game edits:
+- `ref_gl/qgl.h`: `#undef GL_TEXTURE0`/`GL_TEXTURE1` (system GL headers define them; 3.21 uses them
+  as variables); `ref_gl/gl_rmain.c`: `Fake_glColorTableEXT` cast to `qglColorTableEXT`'s type (clang).
 - 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
   (`server/sv_world.c`) use `offsetof`; pointer compares in `client/cl_scrn.c`; aligned casts in
   `ref_soft/r_edge.c`; surface cache blocks pointer-aligned (`ref_soft/r_surf.c`).
