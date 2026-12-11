@@ -65,7 +65,7 @@ endif
 
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu99 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-common \
-           -DC_ONLY -Dstricmp=strcasecmp -DGL_SILENCE_DEPRECATION \
+           -DC_ONLY -DUSE_SDL -Dstricmp=strcasecmp -DGL_SILENCE_DEPRECATION \
            $(WARN) $(ERRORS)
 SHLIBCFLAGS  = -fPIC
 

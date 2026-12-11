@@ -30,6 +30,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <GL/gl.h>
 
+#if defined(__linux__) && !defined(USE_SDL) // SDL port: no GLX
+//#include <GL/fxmesa.h>
+#include <GL/glx.h>
+#endif
+
 qboolean QGL_Init( const char *dllname );
 void     QGL_Shutdown( void );
 
@@ -384,6 +389,9 @@ extern	void ( APIENTRY * qglUnlockArraysEXT) (void);
 extern	void ( APIENTRY * qglMTexCoord2fSGIS)( GLenum, GLfloat, GLfloat );
 extern	void ( APIENTRY * qglSelectTextureSGIS)( GLenum );
 
+extern	void ( APIENTRY * qglActiveTextureARB)( GLenum );
+extern	void ( APIENTRY * qglClientActiveTextureARB)( GLenum );
+
 #ifdef _WIN32
 
 extern  int   ( WINAPI * qwglChoosePixelFormat )(HDC, CONST PIXELFORMATDESCRIPTOR *);
@@ -422,6 +430,40 @@ extern BOOL ( WINAPI * qwglSetDeviceGammaRampEXT ) ( const unsigned char *pRed, 
 
 #endif
 
+#if defined(__linux__) || defined(USE_SDL) // SDL port: linux/qgl_linux.c on macOS too
+
+// local function in dll
+extern void *qwglGetProcAddress(char *symbol);
+
+extern void (*qgl3DfxSetPaletteEXT)(GLuint *);
+
+/*
+//FX Mesa Functions
+extern fxMesaContext (*qfxMesaCreateContext)(GLuint win, GrScreenResolution_t, GrScreenRefresh_t, const GLint attribList[]);
+extern fxMesaContext (*qfxMesaCreateBestContext)(GLuint win, GLint width, GLint height, const GLint attribList[]);
+extern void (*qfxMesaDestroyContext)(fxMesaContext ctx);
+extern void (*qfxMesaMakeCurrent)(fxMesaContext ctx);
+extern fxMesaContext (*qfxMesaGetCurrentContext)(void);
+extern void (*qfxMesaSwapBuffers)(void);
+*/
+
+#ifndef USE_SDL // SDL port: no GLX
+//GLX Functions
+extern XVisualInfo * (*qglXChooseVisual)( Display *dpy, int screen, int *attribList );
+extern GLXContext (*qglXCreateContext)( Display *dpy, XVisualInfo *vis, GLXContext shareList, Bool direct );
+extern void (*qglXDestroyContext)( Display *dpy, GLXContext ctx );
+extern Bool (*qglXMakeCurrent)( Display *dpy, GLXDrawable drawable, GLXContext ctx);
+extern void (*qglXCopyContext)( Display *dpy, GLXContext src, GLXContext dst, GLuint mask );
+extern void (*qglXSwapBuffers)( Display *dpy, GLXDrawable drawable );
+#endif
+
+// 3dfxSetPaletteEXT shunt
+void Fake_glColorTableEXT( GLenum target, GLenum internalformat,
+                             GLsizei width, GLenum format, GLenum type,
+                             const GLvoid *table );
+
+#endif // linux
+
 /*
 ** extension constants
 */
@@ -438,5 +480,13 @@ extern BOOL ( WINAPI * qwglSetDeviceGammaRampEXT ) ( const unsigned char *pRed, 
 
 #define GL_TEXTURE0_SGIS					0x835E
 #define GL_TEXTURE1_SGIS					0x835F
+#define GL_TEXTURE0_ARB						0x84C0
+#define GL_TEXTURE1_ARB						0x84C1
+
+/* SDL port: the system <GL/gl.h> defines GL_TEXTURE0/1 as macros (GL 1.3);
+   3.21 uses them as variables set to the ARB or SGIS token. */
+#undef GL_TEXTURE0
+#undef GL_TEXTURE1
+extern int GL_TEXTURE0, GL_TEXTURE1;
 
 #endif
