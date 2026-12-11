@@ -29,10 +29,24 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 #include <float.h>
 #include "../ref_gl/gl_local.h"
+#ifdef USE_SDL
+/* SDL port: no X11/GLX here (also builds on macOS). glw_state is defined in
+   sdl/gl_sdl.c with the same layout as linux/glw_linux.h. */
+#include <SDL.h>
+typedef struct
+{
+	void *OpenGLLib; // instance of OpenGL library
+
+	FILE *log_fp;
+} glwstate_t;
+
+extern glwstate_t glw_state;
+#else
 #include "glw_linux.h"
 
 //#include <GL/fxmesa.h>
 #include <GL/glx.h>
+#endif
 
 #include <dlfcn.h>
 
@@ -48,6 +62,7 @@ fxMesaContext (*qfxMesaGetCurrentContext)(void);
 void (*qfxMesaSwapBuffers)(void);
 */
 
+#ifndef USE_SDL // SDL port: no GLX
 //GLX Functions
 XVisualInfo * (*qglXChooseVisual)( Display *dpy, int screen, int *attribList );
 GLXContext (*qglXCreateContext)( Display *dpy, XVisualInfo *vis, GLXContext shareList, Bool direct );
@@ -55,6 +70,7 @@ void (*qglXDestroyContext)( Display *dpy, GLXContext ctx );
 Bool (*qglXMakeCurrent)( Display *dpy, GLXDrawable drawable, GLXContext ctx);
 void (*qglXCopyContext)( Display *dpy, GLXContext src, GLXContext dst, GLuint mask );
 void (*qglXSwapBuffers)( Display *dpy, GLXDrawable drawable );
+#endif
 
 void ( APIENTRY * qglAccum )(GLenum op, GLfloat value);
 void ( APIENTRY * qglAlphaFunc )(GLenum func, GLclampf ref);
@@ -2988,18 +3004,24 @@ void QGL_Shutdown( void )
 	qfxMesaGetCurrentContext     = NULL;
 	qfxMesaSwapBuffers           = NULL;
 */
+#ifndef USE_SDL // SDL port: no GLX
 	qglXChooseVisual             = NULL;
 	qglXCreateContext            = NULL;
 	qglXDestroyContext           = NULL;
 	qglXMakeCurrent              = NULL;
 	qglXCopyContext              = NULL;
 	qglXSwapBuffers              = NULL;
+#endif
 }
 
 #define GPA( a ) dlsym( glw_state.OpenGLLib, a )
 
 void *qwglGetProcAddress(char *symbol)
 {
+#ifdef USE_SDL
+	// SDL port: extensions through SDL (glXGetProcAddress, or dlsym on macOS)
+	return SDL_GL_GetProcAddress( symbol );
+#endif
 	if (glw_state.OpenGLLib)
 		return GPA ( symbol );
 	return NULL;
@@ -3030,7 +3052,18 @@ qboolean QGL_Init( const char *dllname )
 		putenv( envbuffer );
 	}
 
+#ifdef USE_SDL
+	// SDL port: ref_gl links the system GL, so the GL 1.1 entry points are
+	// looked up in that library, not in the one gl_driver names ("opengl32"
+	// by default, a Windows name).
+#ifdef __APPLE__
+	if ( ( glw_state.OpenGLLib = dlopen( "/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY ) ) == 0 )
+#else
+	if ( ( glw_state.OpenGLLib = dlopen( "libGL.so.1", RTLD_LAZY ) ) == 0 )
+#endif
+#else
 	if ( ( glw_state.OpenGLLib = dlopen( dllname, RTLD_LAZY | RTLD_GLOBAL ) ) == 0 )
+#endif
 	{
 		char	fn[MAX_OSPATH];
 		FILE *fp;
@@ -3401,12 +3434,14 @@ qboolean QGL_Init( const char *dllname )
 	qfxMesaGetCurrentContext     =  GPA("fxMesaGetCurrentContext");
 	qfxMesaSwapBuffers           =  GPA("fxMesaSwapBuffers");
 */
+#ifndef USE_SDL // SDL port: no GLX
 	qglXChooseVisual             =  GPA("glXChooseVisual");
 	qglXCreateContext            =  GPA("glXCreateContext");
 	qglXDestroyContext           =  GPA("glXDestroyContext");
 	qglXMakeCurrent              =  GPA("glXMakeCurrent");
 	qglXCopyContext              =  GPA("glXCopyContext");
 	qglXSwapBuffers              =  GPA("glXSwapBuffers");
+#endif
 
 	qglLockArraysEXT = 0;
 	qglUnlockArraysEXT = 0;

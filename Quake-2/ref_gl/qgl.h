@@ -481,6 +481,10 @@ void Fake_glColorTableEXT( GLenum target, GLenum internalformat,
 #define GL_TEXTURE0_ARB						0x84C0
 #define GL_TEXTURE1_ARB						0x84C1
 
+/* SDL port: the system <GL/gl.h> defines GL_TEXTURE0/1 as macros (GL 1.3);
+   3.21 uses them as variables set to the ARB or SGIS token. */
+#undef GL_TEXTURE0
+#undef GL_TEXTURE1
 extern int GL_TEXTURE0, GL_TEXTURE1;
 
 #endif

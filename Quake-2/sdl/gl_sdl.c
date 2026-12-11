@@ -9,6 +9,35 @@
 
 static SDL_GLContext	gl_context;
 
+/* The state linux/qgl_linux.c keeps (the library handle and the gl_log file);
+   same layout as linux/glw_linux.h, which is X11-only. */
+typedef struct
+{
+	void *OpenGLLib;
+	FILE *log_fp;
+} glwstate_t;
+
+glwstate_t glw_state;
+
+/* Id's linux/gl_glx.c:Fake_glColorTableEXT, which gl_rmain.c's R_Init installs
+   on Linux when the driver has 3DFX_set_global_palette (never on modern GL). */
+void Fake_glColorTableEXT( GLenum target, GLenum internalformat,
+                             GLsizei width, GLenum format, GLenum type,
+                             const GLvoid *table )
+{
+	byte temptable[256][4];
+	byte *intbl;
+	int i;
+
+	for (intbl = (byte *)table, i = 0; i < 256; i++) {
+		temptable[i][2] = *intbl++;
+		temptable[i][1] = *intbl++;
+		temptable[i][0] = *intbl++;
+		temptable[i][3] = 255;
+	}
+	qgl3DfxSetPaletteEXT((GLuint *)temptable);
+}
+
 int GLimp_Init (void *hinstance, void *wndproc)
 {
 	AgentRef_Init();
