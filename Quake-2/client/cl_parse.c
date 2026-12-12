@@ -349,6 +349,7 @@ void CL_ParseServerData (void)
 		// need to prep refresh at next oportunity
 		cl.refresh_prepped = false;
 	}
+	Agent_LoadStage ("cl.serverdata");	// GE timing addition
 }
 
 /*

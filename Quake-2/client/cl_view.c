@@ -262,17 +262,20 @@ void CL_PrepRefresh (void)
 	// let the render dll load the map
 	strcpy (mapname, cl.configstrings[CS_MODELS+1] + 5);	// skip "maps/"
 	mapname[strlen(mapname)-4] = 0;		// cut off ".bsp"
+	Agent_LoadStage ("cl.prep");	// GE timing addition
 
 	// register models, pics, and skins
 	Com_Printf ("Map: %s\r", mapname); 
 	SCR_UpdateScreen ();
 	re.BeginRegistration (mapname);
+	Agent_LoadStage ("cl.world");	// GE timing addition
 	Com_Printf ("                                     \r");
 
 	// precache status bar pics
 	Com_Printf ("pics\r"); 
 	SCR_UpdateScreen ();
 	SCR_TouchPics ();
+	Agent_LoadStage ("cl.pics");	// GE timing addition
 	Com_Printf ("                                     \r");
 
 	CL_RegisterTEntModels ();
@@ -309,6 +312,7 @@ void CL_PrepRefresh (void)
 		if (name[0] != '*')
 			Com_Printf ("                                     \r");
 	}
+	Agent_LoadStage ("cl.models");	// GE timing addition
 
 	Com_Printf ("images\r", i); 
 	SCR_UpdateScreen ();
@@ -317,6 +321,7 @@ void CL_PrepRefresh (void)
 		cl.image_precache[i] = re.RegisterPic (cl.configstrings[CS_IMAGES+i]);
 		Sys_SendKeyEvents ();	// pump message loop
 	}
+	Agent_LoadStage ("cl.images");	// GE timing addition
 	
 	Com_Printf ("                                     \r");
 	for (i=0 ; i<MAX_CLIENTS ; i++)
@@ -331,6 +336,7 @@ void CL_PrepRefresh (void)
 	}
 
 	CL_LoadClientinfo (&cl.baseclientinfo, "unnamed\\male/grunt");
+	Agent_LoadStage ("cl.skins");	// GE timing addition
 
 	// set sky textures and speed
 	Com_Printf ("sky\r", i); 
@@ -339,16 +345,19 @@ void CL_PrepRefresh (void)
 	sscanf (cl.configstrings[CS_SKYAXIS], "%f %f %f", 
 		&axis[0], &axis[1], &axis[2]);
 	re.SetSky (cl.configstrings[CS_SKY], rotate, axis);
+	Agent_LoadStage ("cl.sky");	// GE timing addition
 	Com_Printf ("                                     \r");
 
 	// the renderer can now free unneeded stuff
 	re.EndRegistration ();
+	Agent_LoadStage ("cl.end");	// GE timing addition
 
 	// clear any lines of console text
 	Con_ClearNotify ();
 
 	SCR_UpdateScreen ();
 	cl.refresh_prepped = true;
+	Agent_LoadStage ("cl.screen");	// GE timing addition
 	cl.force_refdef = true;	// make sure we have a valid refdef
 
 	// start the cd track

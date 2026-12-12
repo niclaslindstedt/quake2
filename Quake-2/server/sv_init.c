@@ -175,6 +175,7 @@ void SV_SpawnServer (char *server, char *spawnpoint, server_state_t serverstate,
 		Cvar_Set ("paused", "0");
 
 	Com_Printf ("------- Server Initialization -------\n");
+	Agent_LoadStage ("sv.start");	// GE timing addition
 
 	Com_DPrintf ("SpawnServer: %s\n",server);
 	if (sv.demofile)
@@ -234,6 +235,7 @@ void SV_SpawnServer (char *server, char *spawnpoint, server_state_t serverstate,
 	}
 	Com_sprintf (sv.configstrings[CS_MAPCHECKSUM],sizeof(sv.configstrings[CS_MAPCHECKSUM]),
 		"%i", checksum);
+	Agent_LoadStage ("sv.world");	// GE timing addition
 
 	//
 	// clear physics interaction links
@@ -246,6 +248,7 @@ void SV_SpawnServer (char *server, char *spawnpoint, server_state_t serverstate,
 			"*%i", i);
 		sv.models[i+1] = CM_InlineModel (sv.configstrings[CS_MODELS+1+i]);
 	}
+	Agent_LoadStage ("sv.inline");	// GE timing addition
 
 	//
 	// spawn the rest of the entities on the map
@@ -258,6 +261,7 @@ void SV_SpawnServer (char *server, char *spawnpoint, server_state_t serverstate,
 
 	// load and spawn all other entities
 	ge->SpawnEntities ( sv.name, CM_EntityString(), spawnpoint );
+	Agent_LoadStage ("sv.spawn");	// GE timing addition
 
 	// run two frames to allow everything to settle
 	ge->RunFrame ();
@@ -272,6 +276,7 @@ void SV_SpawnServer (char *server, char *spawnpoint, server_state_t serverstate,
 
 	// check for a savegame
 	SV_CheckForSavegame ();
+	Agent_LoadStage ("sv.settle");	// GE timing addition
 
 	// set serverinfo variable
 	Cvar_FullSet ("mapname", sv.name, CVAR_SERVERINFO | CVAR_NOSET);

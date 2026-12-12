@@ -694,6 +694,74 @@ static void Agent_BenchFrame (void)
 		Agent_BenchFinish ();
 }
 
+/*
+=============================================================================
+GE timing addition: a map's load by stage (agent_loadtimes)
+=============================================================================
+*/
+
+static cvar_t	*agent_loadtimes;
+
+#define MAX_LOADSTAGES	32
+static struct { char name[32]; double ms; int count; } loadstages[MAX_LOADSTAGES];
+static int		numloadstages;
+static qboolean	loading;
+static double	load_start, load_last;
+
+static void Agent_LoadAdd (char *stage, double now)
+{
+	int		i;
+
+	for (i = 0 ; i < numloadstages ; i++)
+		if (!strcmp (loadstages[i].name, stage))
+			break;
+	if (i == numloadstages)
+	{
+		if (numloadstages == MAX_LOADSTAGES)
+			return;
+		strncpy (loadstages[i].name, stage, sizeof(loadstages[i].name) - 1);
+		loadstages[i].ms = 0;
+		loadstages[i].count = 0;
+		numloadstages++;
+	}
+	loadstages[i].ms += (now - load_last) * 1000.0;
+	loadstages[i].count++;
+	load_last = now;
+}
+
+// GE timing addition: called at the end of each load stage; reads the clock only
+void Agent_LoadStage (char *stage)
+{
+	double	now;
+
+	if (!agent_loadtimes || !agent_loadtimes->value)
+		return;
+	now = Agent_Now ();
+	// the server's start begins a load; the server's data begins one when none runs (a demo)
+	if (!strcmp (stage, "sv.start") || (!loading && !strcmp (stage, "cl.serverdata")))
+	{
+		loading = true;
+		numloadstages = 0;
+		load_start = load_last = now;
+	}
+	if (!loading)
+		return;
+	Agent_LoadAdd (stage, now);
+}
+
+static void Agent_LoadFinish (void)
+{
+	int		i;
+	double	now = Agent_Now ();
+
+	Agent_LoadAdd ("frame.first", now);
+	Com_Printf ("\n");
+	for (i = 0 ; i < numloadstages ; i++)
+		Com_Printf ("load: %s %.1f ms %ix\n", loadstages[i].name, loadstages[i].ms, loadstages[i].count);
+	Com_Printf ("load: total %.1f ms\n", (now - load_start) * 1000.0);
+	loading = false;
+}
+
 void Agent_Frame (void)
 {
 	int		i;
@@ -705,6 +773,9 @@ void Agent_Frame (void)
 	if (cls.framecount == last_framecount)
 		return;		// no frame was presented this time around
 	last_framecount = cls.framecount;
+
+	if (loading && frame_rendered3d && Agent_InGame ())
+		Agent_LoadFinish ();	// GE timing addition
 
 	if (bench.frames_left > 0)
 		Agent_BenchFrame ();
@@ -747,6 +818,7 @@ void Agent_Init (void)
 	agent_capture_path = Cvar_Get ("agent_capture_path", "", 0);
 	agent_stats = Cvar_Get ("agent_stats", "0", 0);
 	agent_rstats = Cvar_Get ("agent_rstats", "", 0);
+	agent_loadtimes = Cvar_Get ("agent_loadtimes", "0", 0);	// GE timing addition
 
 	Cmd_AddCommand ("setpos", Agent_SetPos_f);
 	Cmd_AddCommand ("getpos", Agent_GetPos_f);

@@ -1361,7 +1361,9 @@ void CL_RequestNextDownload (void)
 	}
 
 //ZOID
+	Agent_LoadStage ("cl.precache");	// GE timing addition
 	CL_RegisterSounds ();
+	Agent_LoadStage ("cl.sounds");	// GE timing addition
 	CL_PrepRefresh ();
 
 	MSG_WriteByte (&cls.netchan.message, clc_stringcmd);
@@ -1378,13 +1380,16 @@ before allowing the client into the server
 */
 void CL_Precache_f (void)
 {
+	Agent_LoadStage ("cl.connect");	// GE timing addition
 	//Yet another hack to let old demos work
 	//the old precache sequence
 	if (Cmd_Argc() < 2) {
 		unsigned	map_checksum;		// for detecting cheater maps
 
 		CM_LoadMap (cl.configstrings[CS_MODELS+1], true, &map_checksum);
+		Agent_LoadStage ("cl.precache");	// GE timing addition
 		CL_RegisterSounds ();
+		Agent_LoadStage ("cl.sounds");	// GE timing addition
 		CL_PrepRefresh ();
 		return;
 	}

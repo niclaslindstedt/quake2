@@ -838,5 +838,5 @@ void SV_Init (void);
 void SV_Shutdown (char *finalmsg, qboolean reconnect);
 void SV_Frame (int msec);
 
-
-
+// GE timing addition: a map's load by stage (sdl/agent.c, agent_loadtimes); reads the clock only
+void Agent_LoadStage (char *stage);
