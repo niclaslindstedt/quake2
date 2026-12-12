@@ -208,6 +208,7 @@ JSON fields:
 | `agent_ents <file.json> [prefix]` | Write every in-use game edict (only those whose classname starts with `prefix`, if given) as JSON and print `agent_ents: N entities -> file`. Read-only. Shape below. |
 | `agent_at <seconds> <cmds>` | Run `<cmds>` once the game's level time reaches `<seconds>` (checked after every engine frame; fires at once if already past). Up to 32 pending, run in the order queued. Can be queued before `map`: `+agent_at 0 "agent_ents /tmp/e.json"` fires on the level's first frame. Quote multiple commands. |
 | `agent_hud 0\|1` | Hide/restore the status bar by clearing the client's copy of `CS_STATUSBAR` (vanilla Quake 2 has no `viewsize` above 100). |
+| `agent_loadtimes 0\|1` | GE timing addition. With 1, the first frame drawn in a newly loaded map prints the map's load by stage, in ms: `load: <stage> <ms> ms <count>x` and `load: total`. Stages: `sv.start`, `sv.world` (the collision map), `sv.inline`, `sv.spawn` (the game's entities), `sv.settle` (two game frames, baselines), `cl.serverdata`, `cl.connect` (until the server's precache command: configstrings and baselines at 10 Hz), `cl.precache` (the file checks), `cl.sounds`, `cl.prep`, `cl.world` (the renderer's map), `cl.pics`, `cl.models`, `cl.images`, `cl.skins`, `cl.sky`, `cl.end`, `cl.screen`, `frame.first`. Set it before the map loads: `./quake2 +set vid_hidden 1 +set s_initsound 0 +set agent_loadtimes 1 +map base1 +agent_when_ready agent_quit`. A demo's load starts at `cl.serverdata`. |
 | `+set vid_hidden 1` | Create the window hidden; rendering and capture still work. |
 | `gl_mode -1` / `sw_mode -1` | Custom mode: `vid_customwidth` x `vid_customheight`. |
 
@@ -277,7 +278,8 @@ Agent tooling (debug aids, not original; none of it changes game or renderer beh
 - `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds
   custom mode -1 (`vid_customwidth`/`vid_customheight`); `vid_menu.c` maps it to a valid menu entry.
 - `gl_sdl.c`/`rw_sdl.c`: capture and counters at `EndFrame`, `vid_hidden`.
-- No id file was changed for the tooling.
+- No id file was changed for the tooling, except the GE timing addition below.
+- GE timing addition (map-load stages, `agent_loadtimes`): `Agent_LoadStage` in `sdl/agent.c`, its prototype in `qcommon/qcommon.h`, and one-line calls marked `// GE timing addition` in `server/sv_init.c` (`SV_SpawnServer`), `client/cl_parse.c` (`CL_ParseServerData`), `client/cl_main.c` (`CL_RequestNextDownload`, `CL_Precache_f`) and `client/cl_view.c` (`CL_PrepRefresh`). They read the clock only; game behaviour is unchanged.
 
 Mission packs (`xatrix/`, `rogue/`; imported unchanged in their own commit, then):
 - The same 64-bit and compiler fixes as `game/`: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` use `offsetof`;
