@@ -343,6 +343,12 @@ Engine/game edits:
   **Behavioral deviation:** `R_PolygonScanLeftEdge` now clamps vertices to the view rectangle,
   like the right edge does, and `R_PolygonDrawSpans` returns on an empty span list, to avoid a span
   overflow crash on ARM. Translucent/poly rendering at screen edges may differ marginally from the original.
+  `R_PolygonScanRightEdge` writes no span count past the spans `R_PolygonScanLeftEdge` filled in:
+  a polygon that is a hair non-convex (a right-edge vertex a fraction of a row above the one before
+  it, as xatrix's xswamp water has) made it scan one row twice and end one span past them, and
+  `R_PolygonDrawSpans` then drew a span read from uninitialized stack (a segfault in
+  `--game xatrix --map xswamp` with the software renderer). Every span the original draws from
+  initialized data is drawn the same.
 - `client/snd_dma.c`: **default `s_khz` is 22 (original: 11).** For original-sounding mixing use `+set s_khz 11`.
 - `ref_gl/gl_rmain.c`: `gl_config.allow_cds = true` so `vid_fullscreen 1` works at startup
   (an original bug on non-Windows).
