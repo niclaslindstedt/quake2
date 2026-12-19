@@ -42,11 +42,11 @@ the software renderer. Cmd/Alt+Enter toggles fullscreen, Cmd+Q quits on macOS.
 
 `tools/agentshot.py` runs the game hidden, places the player, captures a PNG and
 writes fps/renderer statistics as JSON; see `AGENTS.md`. On a headless Linux
-machine the software renderer needs no display, and the GL renderer runs under
-`xvfb-run` (Mesa llvmpipe).
+machine the software renderer needs no display, and with `--renderer gl` the tool
+runs the engine under `xvfb-run` (Mesa llvmpipe) by itself.
 
     tools/agentshot.py --map base1 --pos 128 -320 24 --angles 0 135 0 --weapon railgun --pause --out /tmp/shot
-    xvfb-run -a tools/agentshot.py --map demo1 --renderer gl --out /tmp/shot
+    tools/agentshot.py --map demo1 --renderer gl --out /tmp/shot
 
 ## License
 

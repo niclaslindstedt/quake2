@@ -114,8 +114,8 @@ Headless Linux (no X/Wayland display): the software renderer runs without a disp
 (`agentshot.py` sets `SDL_VIDEODRIVER=offscreen` when neither `DISPLAY` nor `WAYLAND_DISPLAY`
 is set; `SDL_VIDEODRIVER=dummy` also works). Without `--renderer`, the tool picks `gl` when there
 is a display and `soft` when there is none, and says so on stderr. The GL renderer needs an X
-server: run it under `xvfb-run -a tools/agentshot.py --renderer gl ...` (Mesa llvmpipe; packages
-`xvfb xauth libgl1-mesa-dri`). The tool refuses an explicit `--renderer gl` without a display.
+server: with `--renderer gl` and no display the tool runs the engine under `xvfb-run` by itself
+(Mesa llvmpipe; packages `xvfb xauth libgl1-mesa-dri`).
 The interface is the same as in the Quake 1 reference (`../quake`).
 
 ### tools/agentshot.py (start here)
@@ -188,7 +188,8 @@ JSON fields:
   renderer's counters. GL: `brush_polys`, `alias_polys`, `visible_textures`, `visible_lightmaps`
   (what `r_speeds 1` prints). Soft: `polys`, `drawn_polys`, `whole_polys`, `faceclip`, `alias_models`,
   `edges`, `surfaces`, `surfcache_builds` (`c_surf`), `out_of_surfaces`, `out_of_edges`.
-- `state`: map, levelname, origin, eye, angles, `setpos`, weapon (and weapon_model), health, armor,
+- `state`: the player **in the captured frame** (`agent_capture`'s state file; `bench_state` holds the
+  same fields at the end of the bench): map, levelname, origin, eye, angles, `setpos`, weapon (and weapon_model), health, armor,
   ammo (current weapon only; Quake 2 sends no per-type ammo stats), frags, skill, time, paused,
   view leaf/cluster/area/contents, resolution, refdef rect, fov, viewsize, hud, renderer.
 - Demo mode writes `{"timedemo": {demo, frames, seconds, fps}, "screenshot", "log"}`.
@@ -201,9 +202,10 @@ JSON fields:
 | `getpos` | Print the current position as a `setpos ...` line. |
 | `agent_when_ready <cmds>` | Run `<cmds>` once the client is active, the level is drawn, the console has retracted, and `agent_settle` (default 10) frames have passed. |
 | `agent_sleep <frames> <cmds>` | Run `<cmds>` after N presented frames. Quote multiple commands: `agent_sleep 10 "give Railgun; use Railgun"`. |
-| `agent_capture <file.png>` | Write the next finished frame as a PNG at native resolution (`.bmp` also works). |
+| `agent_capture <file.png> [state.json]` | Write the next finished frame as a PNG at native resolution (`.bmp` also works); with a second path, also write the state JSON (`{"state": {...}}`) of that same frame. |
 | `agent_bench <frames> <file.json>` | Measure the next N frames and write bench + state JSON (also prints a summary line). |
 | `agent_info [file.json]` | Write the state JSON (or print to stdout) and print a `setpos` line. |
+| `agent_key <key>` | Press and release a key (key names as for `bind`: `ESCAPE`, `ENTER`, `MOUSE1`, ...), as if typed (`client/keys.c:Key_Event`). |
 | `agent_quit` | Exit immediately: no `config.cfg` write. |
 | `agent_ents <file.json> [prefix]` | Write every in-use game edict (only those whose classname starts with `prefix`, if given) as JSON and print `agent_ents: N entities -> file`. Read-only. Shape below. |
 | `agent_at <seconds> <cmds>` | Run `<cmds>` once the game's level time reaches `<seconds>` (checked after every engine frame; fires at once if already past). Up to 32 pending, run in the order queued. Can be queued before `map`: `+agent_at 0 "agent_ents /tmp/e.json"` fires on the level's first frame. Quote multiple commands. |
@@ -231,6 +233,25 @@ have no length problem, but a single token (e.g. an alias body in quotes) is cut
 (`MAX_TOKEN_CHARS`), so chain cfg files instead of long aliases. The engine also refuses more than 50 command-line arguments (`MAX_NUM_ARGVS`;
 it crashes on the way out), so put long setups (many `agent_at` lines) in a cfg and `+exec` it. Always make sure no `quake2`
 process is left running (`pkill -x quake2`).
+
+### The same in every reference (`../quake`, `../quake2`, `../quake3`, `../rtcw`)
+
+The four reference repos keep one agent interface; this table is the same in each AGENTS.md, so keep
+them in step when one changes. Where a game differs, the cell says how.
+
+| Piece | Quake | Quake II | Quake III | RtCW |
+|---|---|---|---|---|
+| `agentshot.py` map run: `--map --pos --angles --weapon --skill --fov --nohud --settle --bench --pause --cmd --width --height --show --sound --timeout --out` | yes | yes | yes (`--skill` is the bots' skill) | yes |
+| `--demo` (timedemo + a capture) | yes | yes | yes | yes |
+| `--game` (a mission pack or mod beside the base folder) | `-game` | `game` | `fs_game` | `fs_game` |
+| `--ents`, `--ents-filter`, `--shot-at` (game time, s) | `sv.time` (map loads at 1.2) | level time (first frame 0.2) | since map start | since map start |
+| `--fixed` (runs repeat byte for byte) | `-agentstep` + 1/72 s | `fixedtime` MS | `-agentstep` MS | `-agentstep` MS |
+| `state` = the screenshot's frame, `bench_state` = end of the bench | yes | yes | yes | yes |
+| Headless Linux with no display | software and GL run (SDL offscreen) | soft runs offscreen; GL starts `xvfb-run` itself | starts `xvfb-run` itself | starts `xvfb-run` itself |
+| Commands `setpos getpos agent_when_ready agent_sleep agent_capture <png> [state.json] agent_bench agent_info agent_quit agent_ents agent_at agent_key agent_loadtimes` | yes | yes | yes | yes |
+| Pausing the world | vanilla `pause` (`pausable 1`) | vanilla `pause` | `agent_pause` | `agent_pause` |
+| Hiding the HUD | vanilla `viewsize 120` | `agent_hud 0` | vanilla `cg_draw2D 0` | vanilla `cg_draw2D 0` |
+| Game-specific extras | `--renderer soft\|gl` | `--renderer soft\|gl` | `--bots`, `--gametype`, `--maxfps`, `--windowed` | `--mp --team --class`, `--save/--load`, `agent_pregame`, `agent_team`, `--maxfps`, `--windowed` |
 
 ## Deviations from upstream id source
 

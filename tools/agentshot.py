@@ -15,8 +15,8 @@ Examples
 Headless Linux: the software renderer needs no display (SDL_VIDEODRIVER=offscreen
 is set automatically when neither DISPLAY nor WAYLAND_DISPLAY is set). Without
 --renderer, the tool uses gl when there is a display and soft when there is none
-(it says so on stderr); run the GL renderer under a virtual X server, e.g.
-xvfb-run -a tools/agentshot.py --renderer gl ... (Mesa llvmpipe).
+(it says so on stderr); --renderer gl with no display runs the engine under xvfb-run
+(Mesa llvmpipe) by itself.
 
 Outputs <out>.png (native engine resolution), <out>.json (bench + state), <out>.log
 (engine stdout). Prints the JSON to stdout. Exit status 0 on success.
@@ -28,6 +28,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -153,7 +154,8 @@ def run(args):
     out = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     png, js, log = out + ".png", out + ".json", out + ".log"
-    for f in (png, js):
+    shot_state = out + ".shot.json"   # the state of the screenshot's frame (agent_capture)
+    for f in (png, js, shot_state):
         if os.path.exists(f):
             os.remove(f)
     tag = f"{os.getpid()}"
@@ -233,12 +235,12 @@ def run(args):
             timed.append(f'agent_at {t:g} "agent_ents {name}{filt}"')
         last = max(args.ents_times + ([args.shot_at] if args.shot_at is not None else []), default=None)
         if args.shot_at is not None:
-            timed.append(f'agent_at {args.shot_at:g} "agent_capture {png}"')
+            timed.append(f'agent_at {args.shot_at:g} "agent_capture {png} {shot_state}"')
             write_cfg(f"e{tag}.cfg", [f"agent_at {last:g} agent_sleep 3 agent_quit"])
         elif last is not None:
-            write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", f"agent_at {last:g} agent_sleep 3 agent_quit"])
+            write_cfg(f"e{tag}.cfg", [f"agent_capture {png} {shot_state}", f"agent_at {last:g} agent_sleep 3 agent_quit"])
         else:
-            write_cfg(f"e{tag}.cfg", [f"agent_capture {png}", "agent_sleep 3 agent_quit"])
+            write_cfg(f"e{tag}.cfg", [f"agent_capture {png} {shot_state}", "agent_sleep 3 agent_quit"])
         # a cfg, not +set and +agent_at arguments: the engine refuses more than 50 argv
         # entries (and crashes on the way out)
         write_cfg(f"t{tag}.cfg", ["set scr_conspeed 100000", "set con_notifytime 0"] + timed)
@@ -259,8 +261,14 @@ def run(args):
     env = os.environ.copy()
     if sys.platform.startswith("linux") and not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
         if args.renderer == "gl":
-            sys.exit("no display for the GL renderer: run under xvfb-run -a (or use --renderer soft)")
-        env.setdefault("SDL_VIDEODRIVER", "offscreen")   # headless software renderer
+            if not shutil.which("xvfb-run"):
+                sys.exit("no display for the GL renderer and no xvfb-run: install xvfb (apt install xvfb xauth) "
+                         "or use --renderer soft")
+            w = args.width or 640
+            h = args.height or w * 3 // 4
+            cmdline = ["xvfb-run", "-a", "-s", f"-screen 0 {max(w, 1024)}x{max(h, 768)}x24"] + cmdline
+        else:
+            env.setdefault("SDL_VIDEODRIVER", "offscreen")   # headless software renderer
     if sys.platform.startswith("linux") and not args.sound:
         env.setdefault("SDL_AUDIODRIVER", "dummy")       # no ALSA errors on machines without sound
 
@@ -323,6 +331,14 @@ def run(args):
     if args.fixed:
         result["fixedtime_ms"] = args.fixed
     result["log"] = log
+    # "state" describes the screenshot's frame; the state at the end of the bench is kept
+    # as "bench_state"
+    if os.path.exists(shot_state):
+        with open(shot_state) as f:
+            shot = json.load(f)["state"]
+        os.remove(shot_state)
+        result["bench_state"] = result.get("state")
+        result["state"] = shot
     with open(js, "w") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result, indent=2))

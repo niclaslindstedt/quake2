@@ -9,7 +9,7 @@
 **   agent_when_ready <cmds>         run <cmds> once fully in game, console retracted,
 **                                   + agent_settle frames
 **   agent_sleep <frames> <cmds>     run <cmds> after <frames> presented frames
-**   agent_capture <file.png>        save the next finished frame (PNG; .bmp also works)
+**   agent_capture <file.png> [state.json]  save the next finished frame (PNG; .bmp also works)
 **   agent_bench <frames> <file>     measure frames, write JSON stats (+ state)
 **   agent_info [file]               print / write JSON with the current state
 **   agent_quit                      exit immediately (no config.cfg write)
@@ -482,15 +482,27 @@ static void Agent_Ents_f (void)
 		Com_Printf ("agent_ents: %i entities -> %s\n", count, Cmd_Argv (1));
 }
 
+// agent_capture <file.png> [state.json]: with a second path, the state JSON of the same frame
+static char	capture_state[MAX_OSPATH];
+
 static void Agent_Capture_f (void)
 {
 	if (Cmd_Argc () < 2)
 	{
-		Com_Printf ("usage: agent_capture <file.png>\n");
+		Com_Printf ("usage: agent_capture <file.png> [state.json]\n");
 		return;
 	}
 	// written by the renderer at the end of the next frame (agent_ref.c)
-	Cvar_Set ("agent_capture_path", Agent_ArgsAfter (0));
+	if (Cmd_Argc () == 3)
+	{
+		Cvar_Set ("agent_capture_path", Cmd_Argv (1));
+		strlcpy (capture_state, Cmd_Argv (2), sizeof(capture_state));
+	}
+	else
+	{
+		Cvar_Set ("agent_capture_path", Agent_ArgsAfter (0));
+		capture_state[0] = 0;
+	}
 	capture_wait = 0;
 }
 
@@ -534,6 +546,28 @@ static void Agent_Info_f (void)
 	else
 		fflush (stdout);
 	Agent_GetPos_f ();
+}
+
+int Key_StringToKeynum (char *str);	// keys.c
+
+// agent_key <key>: press and release a key, as if typed (key names as for bind)
+static void Agent_Key_f (void)
+{
+	int key;
+
+	if (Cmd_Argc () != 2)
+	{
+		Com_Printf ("usage: agent_key <key>\n");
+		return;
+	}
+	key = Key_StringToKeynum (Cmd_Argv (1));
+	if (key < 0)
+	{
+		Com_Printf ("agent_key: unknown key %s\n", Cmd_Argv (1));
+		return;
+	}
+	Key_Event (key, true, Sys_Milliseconds ());
+	Key_Event (key, false, Sys_Milliseconds ());
 }
 
 static void Agent_Quit_f (void)
@@ -781,10 +815,25 @@ void Agent_Frame (void)
 		Agent_BenchFrame ();
 
 	// a capture is written by the renderer, which clears the cvar
+	if (capture_state[0] && !agent_capture_path->string[0])
+	{
+		FILE *f = fopen (capture_state, "w");	// the frame just captured
+		if (f)
+		{
+			fprintf (f, "{\n");
+			Agent_WriteState (f);
+			fprintf (f, "\n}\n");
+			fclose (f);
+		}
+		else
+			Com_Printf ("agent_capture: can't write %s\n", capture_state);
+		capture_state[0] = 0;
+	}
 	if (agent_capture_path->string[0] && ++capture_wait > 100)
 	{
 		Com_Printf ("agent_capture: %s was not written (no renderer frame)\n", agent_capture_path->string);
 		Cvar_Set ("agent_capture_path", "");
+		capture_state[0] = 0;
 	}
 
 	// delayed commands
@@ -828,6 +877,7 @@ void Agent_Init (void)
 	Cmd_AddCommand ("agent_bench", Agent_Bench_f);
 	Cmd_AddCommand ("agent_info", Agent_Info_f);
 	Cmd_AddCommand ("agent_quit", Agent_Quit_f);
+	Cmd_AddCommand ("agent_key", Agent_Key_f);
 	Cmd_AddCommand ("agent_hud", Agent_Hud_f);
 	Cmd_AddCommand ("agent_ents", Agent_Ents_f);
 	Cmd_AddCommand ("agent_at", Agent_At_f);
