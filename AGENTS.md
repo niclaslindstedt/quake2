@@ -149,7 +149,9 @@ printed to stdout. Exit code 0 means success. A run takes about 3 s.
   hyperblaster railgun bfg grenades`, or the bind keys `1`–`9`, `0` (BFG), or
   `bl sg ssg mg cg gl rl hb rg`, or the item name (`"Rocket Launcher"`).
 - `--game xatrix|rogue`: a mission pack (`+set game`), its maps and its game module; `agent_ents`
-  reads that module's edicts through its own copy of `agent_game.c` (below).
+  reads that module's edicts through its own copy of `agent_game.c` (below). `--game <mod>` runs a
+  mod's folder beside baseq2 holding its own `game.so`; `agent_ents` then writes only what the
+  server shares with any game (`"source": "engine"`, below).
 - Other options: `--renderer gl|soft` (default gl, soft without a display), `--width/--height` (default 640x480, any size
   via a custom mode), `--skill 0-3`, `--fov`, `--nohud`, `--timeout`.
 - Observing outcomes (numbers, not pictures):
@@ -207,19 +209,31 @@ JSON fields:
 | `agent_info [file.json]` | Write the state JSON (or print to stdout) and print a `setpos` line. |
 | `agent_key <key>` | Press and release a key (key names as for `bind`: `ESCAPE`, `ENTER`, `MOUSE1`, ...), as if typed (`client/keys.c:Key_Event`). |
 | `agent_quit` | Exit immediately: no `config.cfg` write. |
-| `agent_ents <file.json> [prefix]` | Write every in-use game edict (only those whose classname starts with `prefix`, if given) as JSON and print `agent_ents: N entities -> file`. Read-only. Shape below. |
+| `agent_ents <file.json> [prefix]` | Write every in-use game edict (only those whose classname starts with `prefix`, if given) as JSON and print `agent_ents: N entities -> file`. Read-only. Shape below. A mod's own game library (no agent code): the fields the server shares (`"source": "engine"`, below). |
 | `agent_at <seconds> <cmds>` | Run `<cmds>` once the game's level time reaches `<seconds>` (checked after every engine frame; fires at once if already past). Up to 32 pending, run in the order queued. Can be queued before `map`: `+agent_at 0 "agent_ents /tmp/e.json"` fires on the level's first frame. Quote multiple commands. |
 | `agent_hud 0\|1` | Hide/restore the status bar by clearing the client's copy of `CS_STATUSBAR` (vanilla Quake 2 has no `viewsize` above 100). |
 | `agent_loadtimes 0\|1` | GE timing addition. With 1, the first frame drawn in a newly loaded map prints the map's load by stage, in ms: `load: <stage> <ms> ms <count>x` and `load: total`. Stages: `sv.start`, `sv.world` (the collision map), `sv.inline`, `sv.spawn` (the game's entities), `sv.settle` (two game frames, baselines), `cl.serverdata`, `cl.connect` (until the server's precache command: configstrings and baselines at 10 Hz), `cl.precache` (the file checks), `cl.sounds`, `cl.prep`, `cl.world` (the renderer's map), `cl.pics`, `cl.models`, `cl.images`, `cl.skins`, `cl.sky`, `cl.end`, `cl.screen`, `frame.first`. Set it before the map loads: `./quake2 +set vid_hidden 1 +set s_initsound 0 +set agent_loadtimes 1 +map base1 +agent_when_ready agent_quit`. A demo's load starts at `cl.serverdata`. |
 | `+set vid_hidden 1` | Create the window hidden; rendering and capture still work. |
 | `gl_mode -1` / `sw_mode -1` | Custom mode: `vid_customwidth` x `vid_customheight`. |
 
-`agent_ents` JSON: `{"map", "skill", "time" (level time, s), "entities": [{"num" (edict number),
+`agent_ents` JSON: `{"map", "skill", "time" (level time, s), "source", "entities": [{"num" (edict number),
 "classname", "targetname", "target", "model" (strings or null), "origin", "angles", "mins", "maxs",
 "velocity" ([x,y,z]), "health", "max_health", "takedamage", "deadflag", "movetype", "solid",
 "flags" (number), "onground" (bool), "groundentity" (edict number or -1; 0 is the world),
 "waterlevel", "frame", "nextthink" (level time, s), "enemy" (edict number or -1), "spawnflags"}]}`.
-Floats are written with 9 significant digits, so they round-trip exactly.
+Floats are written with 9 significant digits, so they round-trip exactly. `"source"` is `"game"`
+when the edicts were read with the game's own layout (baseq2 and the mission packs).
+
+**Any mod (`"source": "engine"`).** A mod's own `game.so` (built from another tree, so it lacks
+`Agent_Module_WriteEnts`, and its `edict_t` past the head the server knows is its own layout) gets
+only what the server shares with every game (`game/game.h`: `edict_t` up to `owner`, a client's
+`player_state_t`, the client slots), with the same keys: num, model (a brush model's `*N`), origin,
+angles, mins, maxs, solid, frame, and for clients (classname `player`) velocity
+(`ps.pmove.velocity` / 8), health (`STAT_HEALTH`) and onground (`PMF_ON_GROUND`). The rest is
+`null`. `time` is the game's `level.time` when the library exports `level`, else the server's frame
+count plus the two frames the map load runs (0.1 s each), which is the same number; `agent_at`
+uses it too. A prefix filter can only match `player`. Checked with baseq2's library run as a mod:
+every non-null field matched the full dump on base1 (358 edicts), the engine clock too.
 
 Vanilla commands that are useful here: `god`, `notarget`, `noclip`, `give <item>|all|ammo|health`,
 `use <item>`, `map`, `skill`, `pause` (`scr_showpause 0` hides the plaque), `fov`, `cl_gun 0`,
@@ -246,6 +260,7 @@ them in step when one changes. Where a game differs, the cell says how.
 | `--game` (a mission pack or mod beside the base folder) | `-game` | `game` | `fs_game` | `fs_game` |
 | `--ents`, `--ents-filter`, `--shot-at` (game time, s) | `sv.time` (map loads at 1.2) | level time (first frame 0.2) | since map start | since map start |
 | `--fixed` (runs repeat byte for byte) | `-agentstep` + 1/72 s | `fixedtime` MS | `-agentstep` MS | `-agentstep` MS |
+| `agent_ents` under a mod's own game code (`"source"`: `"game"` = every field, `"engine"` = only what the engine shares with any game, the rest `null`) | every field in every mod (`entvars_t` is the same in every progs.dat) | mission packs: every field (their library has the agent code); other mods: `"engine"` | Team Arena: every field (its qagame is built from this source); other mods: `"engine"` | other mods: `"engine"` |
 | `state` = the screenshot's frame, `bench_state` = end of the bench | yes | yes | yes | yes |
 | Headless Linux with no display | software and GL run (SDL offscreen) | soft runs offscreen; GL starts `xvfb-run` itself | starts `xvfb-run` itself | starts `xvfb-run` itself |
 | Commands `setpos getpos agent_when_ready agent_sleep agent_capture <png> [state.json] agent_bench agent_info agent_quit agent_ents agent_at agent_key agent_loadtimes` | yes | yes | yes | yes |
@@ -294,6 +309,8 @@ Agent tooling (debug aids, not original; none of it changes game or renderer beh
 - `agent_game.c` is also built into each mission pack's game module (`-DAGENT_IN_GAME`, against
   that pack's `g_local.h`, exporting `Agent_Module_WriteEnts`/`Agent_Module_LevelTime`); `agent.c`
   uses the module's copy when the loaded module has one, since a pack's edicts differ from baseq2's.
+  A mod's own library has neither, so `agent_sv.c:Agent_SV_WriteSharedEnts` writes the shared
+  fields and `Agent_SV_LevelTime` gives the level time when the library doesn't export `level`.
 - `sys_sdl.c` calls `Agent_Init` in `Sys_Init` and `Agent_Frame` after every `Qcommon_Frame`,
   and adds `Sys_GameSymbol` (dlsym into the loaded game module) for `agent_game.c`.
 - `vid_so.c` wraps the renderer's `BeginFrame`/`RenderFrame`/`EndFrame` to time frames, and adds

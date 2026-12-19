@@ -45,6 +45,9 @@ qboolean Agent_SV_GameEdicts (void **edicts, int *edict_size, int *num_edicts, c
 float	Agent_Game_LevelTime (void);						// agent_game.c
 int		Agent_Game_WriteEnts (FILE *f, void *edicts, int edict_size, int num_edicts,
 			const char *map, float skill, const char *prefix);
+int		Agent_Game_EdictSize (void);
+int		Agent_SV_WriteSharedEnts (FILE *f, float time, float skill, const char *prefix);	// agent_sv.c
+float	Agent_SV_LevelTime (void);
 void	*Sys_GameSymbol (const char *name);					// sys_sdl.c
 
 /*
@@ -422,7 +425,10 @@ static float Agent_LevelTime (void)
 		return -1;
 	{
 		agent_leveltime_t	own = (agent_leveltime_t)Sys_GameSymbol ("Agent_Module_LevelTime");
-		return own ? own () : Agent_Game_LevelTime ();
+		if (own)
+			return own ();
+		// a mod's own library without the global "level": the server's frame count
+		return Sys_GameSymbol ("level") ? Agent_Game_LevelTime () : Agent_SV_LevelTime ();
 	}
 }
 
@@ -474,8 +480,18 @@ static void Agent_Ents_f (void)
 	prefix = Cmd_Argc () > 2 ? Cmd_Argv (2) : NULL;
 	{
 		agent_writeents_t	own = (agent_writeents_t)Sys_GameSymbol ("Agent_Module_WriteEnts");
-		count = (own ? own : Agent_Game_WriteEnts) (f, edicts, size, num, map,
-			Cvar_VariableValue ("skill"), prefix);
+		const char			*game = Cvar_VariableString ("game");
+
+		if (own)
+			count = own (f, edicts, size, num, map, Cvar_VariableValue ("skill"), prefix);
+		else if ((!game[0] || !strcmp (game, BASEDIRNAME)) && size == Agent_Game_EdictSize ())
+			count = Agent_Game_WriteEnts (f, edicts, size, num, map, Cvar_VariableValue ("skill"), prefix);
+		else
+		{
+			// a mod's own game library: its edict_t past the shared head is its own layout
+			Com_Printf ("agent_ents: the game module has no agent code (only baseq2's and the mission packs' have it); writing the fields the server shares with any game\n");
+			count = Agent_SV_WriteSharedEnts (f, Agent_LevelTime (), Cvar_VariableValue ("skill"), prefix);
+		}
 	}
 	fclose (f);
 	if (count >= 0)
