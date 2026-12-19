@@ -39,6 +39,7 @@ spanletvars_t s_spanletvars;
 static int r_polyblendcolor;
 
 static espan_t	*s_polygon_spans;
+static espan_t	*s_polygon_spans_left_end;	// SDL port: one past the last span the left edge wrote
 
 polydesc_t	r_polydesc;
 
@@ -843,6 +844,8 @@ void R_PolygonScanLeftEdge (void)
 			i = r_polydesc.nump;
 
 	} while (i != lmaxindex);
+
+	s_polygon_spans_left_end = pspan;	// SDL port
 }
 
 /*
@@ -909,6 +912,17 @@ void R_PolygonScanRightEdge (void)
 
 			for (v=itop ; v<ibottom ; v++)
 			{
+				/*
+				** SDL port: a polygon that is a hair non-convex (a right-edge
+				** vertex a fraction of a row above the one before it, as on
+				** xatrix's xswamp water) makes this edge scan one row twice, so
+				** it ran one span past the ones the left edge filled in and
+				** drew a span from uninitialized stack (a segfault). Spans the
+				** left edge wrote are counted as before; no count is written
+				** past them.
+				*/
+				if (pspan >= s_polygon_spans_left_end)
+					break;
 				pspan->count = (u >> 16) - pspan->u;
 				u += u_step;
 				pspan++;
