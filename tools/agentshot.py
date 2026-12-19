@@ -70,7 +70,8 @@ def parse_args():
                                     "sg/ssg/mg/cg/gl/rl/hb/rg, or the item name)")
     p.add_argument("--skill", type=int, default=1, help="0-3 (default 1)")
     p.add_argument("--game", help="a mission pack's game folder: xatrix (The Reckoning) or rogue "
-                                  "(Ground Zero); its pak0.pak goes in that folder (git-ignored)")
+                                  "(Ground Zero); its pak0.pak goes in that folder (git-ignored); or a "
+                                  "mod's folder beside baseq2 holding its game library")
     p.add_argument("--no-god", action="store_true", help="don't enable god mode")
     p.add_argument("--no-notarget", action="store_true", help="don't enable notarget")
     p.add_argument("--pause", action="store_true", help="freeze the world before measuring/capturing")
@@ -172,7 +173,7 @@ def run(args):
     if args.fixed:
         cmdline += ["+set", "fixedtime", str(args.fixed)]
     if args.game:
-        if not os.path.exists(os.path.join(ROOT, args.game, "pak0.pak")):
+        if args.game in ("xatrix", "rogue") and not os.path.exists(os.path.join(ROOT, args.game, "pak0.pak")):
             sys.exit(f"{args.game}/pak0.pak missing: copy the mission pack's pak0.pak there")
         if not os.path.exists(os.path.join(ROOT, args.game, "game" + SHLIBEXT)):
             sys.exit(f"{args.game}/game{SHLIBEXT} missing: run make")

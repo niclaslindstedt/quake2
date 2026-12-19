@@ -82,6 +82,12 @@ static int Agent_Game_Num (edict_t *base, edict_t *e, int num_edicts)
 	return (n >= 0 && n < num_edicts) ? n : -1;
 }
 
+/* sizeof(edict_t) in the game this file was built with */
+int Agent_Game_EdictSize (void)
+{
+	return (int)sizeof(edict_t);
+}
+
 /*
 ** Writes the JSON document; returns the number of entities written, or -1 if
 ** the edict layout doesn't match this build of the game.
@@ -101,7 +107,7 @@ int Agent_Game_WriteEnts (FILE *f, void *edicts, int edict_size, int num_edicts,
 
 	fputs ("{\"map\":", f);
 	Agent_Game_String (f, map);
-	fprintf (f, ",\"skill\":%g,\"time\":%.9g,\"entities\":[", skill, Agent_Game_LevelTime ());
+	fprintf (f, ",\"skill\":%g,\"time\":%.9g,\"source\":\"game\",\"entities\":[", skill, Agent_Game_LevelTime ());
 	for (i = 0 ; i < num_edicts ; i++)
 	{
 		edict_t	*e = &base[i];
