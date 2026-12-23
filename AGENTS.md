@@ -336,6 +336,8 @@ Engine/game edits:
 - 64-bit fixes: `FOFS`/`STOFS`/`LLOFS`/`CLOFS` (`game/g_local.h`) and `STRUCT_FROM_LINK`
   (`server/sv_world.c`) use `offsetof`; pointer compares in `client/cl_scrn.c`; aligned casts in
   `ref_soft/r_edge.c`; surface cache blocks pointer-aligned (`ref_soft/r_surf.c`).
+- `qcommon/md4.c`: `UINT4` is `unsigned int` on 64-bit hosts (was `unsigned long`, 8 bytes): the map
+  checksum came out wrong, so joining any server ended in "Local map version differs from server".
 - `server/sv_init.c:SV_Map`: `strcpy(level, level+1)` (overlapping, aborted under macOS
   `_FORTIFY_SOURCE` on New Game / `gamemap "*..."`) → `memmove`.
 - `server/sv_ents.c`: fat PVS merge uses `int` instead of `long` (8-byte `long` overran the buffer).
